@@ -88,6 +88,9 @@ export interface MenuItem {
   isAvailable: boolean;
   isRecommended: boolean;
 
+  /** Structured add-ons managed by the admin */
+  modifiers?: { _id: string; name: string; price: number; isAvailable: boolean }[];
+
   createdAt: string;
   updatedAt: string;
 
