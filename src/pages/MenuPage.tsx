@@ -467,7 +467,22 @@ export function MenuPage() {
                       <button onClick={() => handleToggleAvailability(item)} className={`p-2 rounded-lg transition-colors ${item.isAvailable ? 'text-success-600 hover:bg-success-50 dark:hover:bg-success-900/20' : 'text-secondary-400 hover:bg-secondary-100 dark:hover:bg-secondary-700'}`} title={item.isAvailable ? 'Mark unavailable' : 'Mark available'}><div className={`w-5 h-5 rounded-full border-2 ${item.isAvailable ? 'border-success-500 bg-success-500' : 'border-secondary-300'}`} /></button>
                       <button onClick={() => handleToggleRecommendation(item)} className={`p-2 rounded-lg transition-colors ${item.isRecommended ? 'text-warning-600 hover:bg-warning-50 dark:hover:bg-warning-900/20' : 'text-secondary-400 hover:bg-secondary-100 dark:hover:bg-secondary-700'}`} title={item.isRecommended ? 'Remove from recommended' : 'Add to recommended'}><Star className={`w-4 h-4 ${item.isRecommended ? 'fill-warning-500' : ''}`} /></button>
                     </div>
-                    <div className="flex gap-1"><button onClick={() => openRecipeModal(item)} className="p-2 rounded-lg hover:bg-primary-50 dark:hover:bg-primary-900/20 text-primary-500" title="Manage recipe / ingredients"><ClipboardList className="w-4 h-4" /></button><button onClick={() => openModifiers(item)} className="p-2 rounded-lg hover:bg-purple-50 dark:hover:bg-purple-900/20 text-purple-500" title="Manage add-ons / modifiers"><PlusSquare className="w-4 h-4" /></button><button onClick={() => openEditModal(item)} className="p-2 rounded-lg hover:bg-secondary-100 dark:hover:bg-secondary-700 text-secondary-500"><Edit2 className="w-4 h-4" /></button><button onClick={() => handleDelete(item._id)} className="p-2 rounded-lg hover:bg-danger-50 dark:hover:bg-danger-900/20 text-danger-500"><Trash2 className="w-4 h-4" /></button></div>
+                    <div className="flex gap-1">
+                      <button onClick={() => openRecipeModal(item)} className="p-2 rounded-lg hover:bg-primary-50 dark:hover:bg-primary-900/20 text-primary-500" title="Manage recipe / ingredients"><ClipboardList className="w-4 h-4" /></button>
+                      <button onClick={() => openModifiers(item)}
+                        className="flex items-center gap-1 px-2 py-1.5 rounded-lg bg-purple-50 hover:bg-purple-100 dark:bg-purple-900/20 dark:hover:bg-purple-900/40 text-purple-600 dark:text-purple-400 text-xs font-medium transition-colors"
+                        title="Manage add-ons / modifiers">
+                        <PlusSquare className="w-3.5 h-3.5" />
+                        Add-ons
+                        {(item as any).modifiers?.length > 0 && (
+                          <span className="bg-purple-200 dark:bg-purple-800 text-purple-700 dark:text-purple-300 rounded-full px-1.5 py-0.5 text-[10px] font-bold">
+                            {(item as any).modifiers.length}
+                          </span>
+                        )}
+                      </button>
+                      <button onClick={() => openEditModal(item)} className="p-2 rounded-lg hover:bg-secondary-100 dark:hover:bg-secondary-700 text-secondary-500"><Edit2 className="w-4 h-4" /></button>
+                      <button onClick={() => handleDelete(item._id)} className="p-2 rounded-lg hover:bg-danger-50 dark:hover:bg-danger-900/20 text-danger-500"><Trash2 className="w-4 h-4" /></button>
+                    </div>
                   </div>
                 </div>
               </motion.div>
