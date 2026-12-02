@@ -173,11 +173,11 @@ export function FinancialsPage() {
     setDownloading(`${type}-gen`);
     try {
       if (type === 'sales') {
-        await downloadSalesPng(summary.revenue, summary.cogs, summary.operatingExpenses, summary.netProfit, label);
+        downloadSalesPng(summary.revenue, summary.cogs, summary.operatingExpenses, summary.netProfit, label);
       } else if (type === 'expenses') {
-        await downloadExpensesPng(summary.expenseByCategory, label, CATEGORY_LABEL);
+        downloadExpensesPng(summary.expenseByCategory, label, CATEGORY_LABEL);
       } else {
-        await downloadSummaryPng(summary, label);
+        downloadSummaryPng(summary, label);
       }
       afterDownload();
     } catch {

@@ -1,231 +1,320 @@
 /**
- * Generates financial report charts as PNG downloads.
+ * Generates financial report charts as PNG downloads using the Canvas 2D API.
  *
- * Each function creates a fully self-contained off-screen HTML element,
- * renders a chart inside it using SVG, captures it with html2canvas,
- * triggers the download, then removes the element.
- *
- * The chart is ALWAYS light-mode regardless of the app theme.
- * No Recharts dependency — pure SVG for reliability.
+ * No html2canvas dependency — pure browser canvas.
+ * Always light mode, always crisp at 2× pixel density.
+ * Works even when expenseByCategory is empty (shows a "no data" message).
  */
 
-// ── Colour palette ─────────────────────────────────────────────
-const COLORS = {
-  revenue:   '#10B981',
-  cogs:      '#F59E0B',
-  expenses:  '#6366F1',
-  profit:    '#059669',
-  loss:      '#EF4444',
-  bar:       ['#6366F1','#10B981','#F59E0B','#F97316','#EC4899','#14B8A6','#8B5CF6','#EF4444'],
+// ── Shared colours ─────────────────────────────────────────────
+const C = {
+  revenue:  '#10B981',
+  cogs:     '#F59E0B',
+  expenses: '#6366F1',
+  profit:   '#059669',
+  loss:     '#EF4444',
+  bars:     ['#6366F1','#10B981','#F59E0B','#F97316','#EC4899','#14B8A6','#8B5CF6','#EF4444','#F43F5E','#06B6D4'],
+  grid:     '#e5e7eb',
+  axis:     '#374151',
+  muted:    '#9ca3af',
+  bg:       '#ffffff',
+  text:     '#111827',
 };
 
-function money(n: number) {
+const DPR = 2; // pixel density for crisp output
+
+function fmt(n: number): string {
   return `₹${Math.abs(n).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
 }
-
-/** Escapes a string for safe insertion into SVG text elements. */
-function esc(s: string) {
-  return String(s)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
-/** Truncate label to fit within a given character limit. */
-function trunc(s: string, max = 14) {
+function trunc(s: string, max: number): string {
   return s.length > max ? s.slice(0, max - 1) + '…' : s;
 }
 
-/** Create an off-screen div, render SVG inside, capture with html2canvas, download. */
-async function captureAndDownload(svgHtml: string, title: string, subtitle: string, filename: string) {
-  const html2canvas = (await import('html2canvas')).default;
+/** Create a canvas, draw on it at 2× density, and download as PNG. */
+function downloadCanvas(canvas: HTMLCanvasElement, filename: string) {
+  const a   = document.createElement('a');
+  a.href    = canvas.toDataURL('image/png');
+  a.download = `${filename.replace(/[^a-zA-Z0-9\s\-_]/g, '').replace(/\s+/g, '-')}.png`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
 
-  const wrapper = document.createElement('div');
-  wrapper.style.cssText = `
-    position: fixed; left: -9999px; top: -9999px;
-    background: #ffffff; padding: 24px; border-radius: 12px;
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-    width: 640px;
-  `;
-  wrapper.innerHTML = `
-    <div style="margin-bottom:12px;">
-      <p style="margin:0;font-size:18px;font-weight:700;color:#111827;">${esc(title)}</p>
-      <p style="margin:4px 0 0;font-size:12px;color:#6b7280;">${esc(subtitle)}</p>
-    </div>
-    ${svgHtml}
-    <p style="margin:12px 0 0;font-size:10px;color:#9ca3af;text-align:right;">
-      FlowUp · ${new Date().toLocaleDateString('en-IN', { day:'numeric', month:'short', year:'numeric' })}
-    </p>
-  `;
-  document.body.appendChild(wrapper);
+/** Shared header + footer drawn at top/bottom of every chart. */
+function drawHeader(ctx: CanvasRenderingContext2D, title: string, subtitle: string, W: number) {
+  ctx.fillStyle = C.text;
+  ctx.font      = `bold ${14 * DPR}px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif`;
+  ctx.fillText(title, 20 * DPR, 28 * DPR);
+  ctx.fillStyle = C.muted;
+  ctx.font      = `${10 * DPR}px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif`;
+  ctx.fillText(subtitle, 20 * DPR, 44 * DPR);
+  // header separator
+  ctx.strokeStyle = C.grid;
+  ctx.lineWidth   = 1 * DPR;
+  ctx.beginPath(); ctx.moveTo(20 * DPR, 52 * DPR); ctx.lineTo((W - 20) * DPR, 52 * DPR); ctx.stroke();
+}
 
-  try {
-    const canvas = await html2canvas(wrapper, {
-      backgroundColor: '#ffffff',
-      scale: 2,
-      useCORS: true,
-      logging: false,
-    });
-    const url = canvas.toDataURL('image/png');
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${filename.replace(/[^a-zA-Z0-9\s\-_]/g, '').replace(/\s+/g, '-')}.png`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-  } finally {
-    document.body.removeChild(wrapper);
-  }
+function drawFooter(ctx: CanvasRenderingContext2D, W: number, H: number) {
+  const stamp = `FlowUp · ${new Date().toLocaleDateString('en-IN', { day:'numeric', month:'short', year:'numeric' })}`;
+  ctx.fillStyle = C.muted;
+  ctx.font      = `${9 * DPR}px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif`;
+  ctx.textAlign = 'right';
+  ctx.fillText(stamp, (W - 20) * DPR, (H - 10) * DPR);
+  ctx.textAlign = 'left';
 }
 
 // ────────────────────────────────────────────────────────────────
-// 1. Summary / P&L — grouped bar chart
+// 1. P&L Summary — 4-bar chart: Revenue / COGS / Expenses / Net Profit
 // ────────────────────────────────────────────────────────────────
-export async function downloadSummaryPng(
+export function downloadSummaryPng(
   summary: { revenue: number; cogs: number; operatingExpenses: number; netProfit: number },
   periodLabel: string
 ) {
-  const W = 592, H = 240, padL = 70, padB = 40, padT = 20, padR = 20;
-  const plotW = W - padL - padR;
-  const plotH = H - padT - padB;
+  const W = 600, H = 340;
+  const canvas = document.createElement('canvas');
+  canvas.width  = W * DPR; canvas.height = H * DPR;
+  const ctx = canvas.getContext('2d')!;
+  ctx.scale(DPR, DPR);
+  ctx.fillStyle = C.bg; ctx.fillRect(0, 0, W, H);
+
+  drawHeader(ctx, 'P&L Summary', periodLabel, W);
+
+  // Chart area
+  const padL = 68, padR = 20, padT = 70, padB = 55;
+  const cW = W - padL - padR;
+  const cH = H - padT - padB;
 
   const items = [
-    { label: 'Revenue',   value: summary.revenue,            color: COLORS.revenue  },
-    { label: 'Ingr. Cost',value: summary.cogs,               color: COLORS.cogs     },
-    { label: 'Expenses',  value: summary.operatingExpenses,  color: COLORS.expenses },
-    { label: 'Net Profit',value: summary.netProfit,          color: summary.netProfit >= 0 ? COLORS.profit : COLORS.loss },
+    { label: 'Revenue',       value: summary.revenue,           color: C.revenue  },
+    { label: 'Ingr. Cost',    value: summary.cogs,              color: C.cogs     },
+    { label: 'Op. Expenses',  value: summary.operatingExpenses, color: C.expenses },
+    { label: 'Net Profit',    value: summary.netProfit,         color: summary.netProfit >= 0 ? C.profit : C.loss },
   ];
-
   const maxVal = Math.max(...items.map(i => Math.abs(i.value)), 1);
-  const barW   = Math.floor(plotW / items.length * 0.5);
-  const gap    = Math.floor(plotW / items.length);
+  const barW   = Math.floor(cW / items.length * 0.5);
+  const gap    = cW / items.length;
 
-  // Y-axis grid lines
+  // Grid lines
   const yTicks = 4;
-  let grid = '';
   for (let i = 0; i <= yTicks; i++) {
-    const y = padT + plotH - (i / yTicks) * plotH;
+    const y   = padT + cH - (i / yTicks) * cH;
     const val = (i / yTicks) * maxVal;
-    grid += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#e5e7eb" stroke-width="1"/>`;
-    grid += `<text x="${padL - 6}" y="${y + 4}" text-anchor="end" font-size="10" fill="#9ca3af">${money(val)}</text>`;
+    ctx.strokeStyle = C.grid; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(W - padR, y); ctx.stroke();
+    ctx.fillStyle = C.muted;
+    ctx.font = `${9 * DPR / DPR}px sans-serif`;
+    ctx.textAlign = 'right';
+    ctx.fillText(fmt(val), padL - 4, y + 4);
   }
+  ctx.textAlign = 'left';
 
   // Bars
-  let bars = '';
   items.forEach((item, i) => {
-    const barH = Math.abs(item.value) / maxVal * plotH;
+    const barH = Math.abs(item.value) / maxVal * cH;
     const x    = padL + i * gap + (gap - barW) / 2;
-    const y    = padT + plotH - barH;
-    bars += `<rect x="${x}" y="${y}" width="${barW}" height="${barH}" rx="4" fill="${item.color}" opacity="0.9"/>`;
-    bars += `<text x="${x + barW / 2}" y="${y - 5}" text-anchor="middle" font-size="10" fill="${item.color}" font-weight="600">${money(item.value)}</text>`;
-    bars += `<text x="${x + barW / 2}" y="${H - padB + 14}" text-anchor="middle" font-size="11" fill="#374151">${esc(item.label)}</text>`;
+    const y    = padT + cH - barH;
+
+    // Bar
+    ctx.fillStyle = item.color;
+    ctx.globalAlpha = 0.9;
+    roundRect(ctx, x, y, barW, barH, 4);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+
+    // Value label above bar
+    ctx.fillStyle = item.color;
+    ctx.font = `bold 9px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.fillText(fmt(item.value), x + barW / 2, Math.max(y - 4, padT + 10));
+
+    // X-axis label (may wrap)
+    ctx.fillStyle = C.axis;
+    ctx.font = `9px sans-serif`;
+    const words = item.label.split(' ');
+    if (words.length <= 1) {
+      ctx.fillText(item.label, x + barW / 2, padT + cH + 14);
+    } else {
+      ctx.fillText(words[0], x + barW / 2, padT + cH + 13);
+      ctx.fillText(words.slice(1).join(' '), x + barW / 2, padT + cH + 24);
+    }
   });
+  ctx.textAlign = 'left';
 
   // Baseline
-  const baseY = padT + plotH;
-  const svg = `<svg width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg">
-    ${grid}
-    <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${padT + plotH}" stroke="#d1d5db" stroke-width="1"/>
-    ${bars}
-    <line x1="${padL}" y1="${baseY}" x2="${W - padR}" y2="${baseY}" stroke="#374151" stroke-width="1.5"/>
-  </svg>`;
+  ctx.strokeStyle = C.axis; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(padL, padT + cH); ctx.lineTo(W - padR, padT + cH); ctx.stroke();
+  // Y-axis
+  ctx.strokeStyle = C.grid; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(padL, padT); ctx.lineTo(padL, padT + cH); ctx.stroke();
 
-  await captureAndDownload(svg, 'P&L Summary', periodLabel, `Summary-${periodLabel}`);
+  drawFooter(ctx, W, H);
+  downloadCanvas(canvas, `Summary-${periodLabel}`);
 }
 
 // ────────────────────────────────────────────────────────────────
 // 2. Expenses by Category — horizontal bar chart
 // ────────────────────────────────────────────────────────────────
-export async function downloadExpensesPng(
+export function downloadExpensesPng(
   expenseByCategory: { category: string; total: number }[],
   periodLabel: string,
   categoryLabels: Record<string, string>
 ) {
   const data = [...expenseByCategory].sort((a, b) => b.total - a.total).slice(0, 10);
-  if (data.length === 0) return;
 
-  const rowH   = 32;
-  const padL   = 130, padR = 90, padT = 10, padB = 10;
-  const W      = 592;
-  const plotW  = W - padL - padR;
-  const H      = data.length * rowH + padT + padB;
+  const rowH = 34;
+  const padL = 140, padR = 100, padT = 60, padB = 40;
+  const W    = 620;
+  const rows = Math.max(data.length, 1);
+  const H    = padT + rows * rowH + padB;
+  const plotW = W - padL - padR;
+
+  const canvas = document.createElement('canvas');
+  canvas.width  = W * DPR; canvas.height = H * DPR;
+  const ctx = canvas.getContext('2d')!;
+  ctx.scale(DPR, DPR);
+  ctx.fillStyle = C.bg; ctx.fillRect(0, 0, W, H);
+
+  drawHeader(ctx, 'Expenses by Category', periodLabel, W);
+
+  if (data.length === 0) {
+    ctx.fillStyle = C.muted;
+    ctx.font = `12px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.fillText('No expenses recorded in this period.', W / 2, padT + 30);
+    ctx.textAlign = 'left';
+    drawFooter(ctx, W, H);
+    downloadCanvas(canvas, `Expenses-${periodLabel}`);
+    return;
+  }
+
   const maxVal = Math.max(...data.map(d => d.total), 1);
 
-  let bars = '';
   data.forEach((d, i) => {
     const y      = padT + i * rowH;
     const barLen = (d.total / maxVal) * plotW;
-    const color  = COLORS.bar[i % COLORS.bar.length];
+    const color  = C.bars[i % C.bars.length];
     const label  = categoryLabels[d.category] || d.category;
-    bars += `<text x="${padL - 8}" y="${y + rowH * 0.65}" text-anchor="end" font-size="11" fill="#374151">${esc(trunc(label, 18))}</text>`;
-    bars += `<rect x="${padL}" y="${y + 4}" width="${Math.max(barLen, 2)}" height="${rowH - 10}" rx="3" fill="${color}" opacity="0.85"/>`;
-    bars += `<text x="${padL + barLen + 6}" y="${y + rowH * 0.65}" font-size="11" fill="${color}" font-weight="600">${money(d.total)}</text>`;
-  });
 
-  const svg = `<svg width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg">${bars}</svg>`;
-  await captureAndDownload(svg, 'Expenses by Category', periodLabel, `Expenses-${periodLabel}`);
+    // Category label
+    ctx.fillStyle = C.axis;
+    ctx.font      = `10px sans-serif`;
+    ctx.textAlign = 'right';
+    ctx.fillText(trunc(label, 20), padL - 8, y + rowH * 0.62);
+
+    // Bar
+    ctx.fillStyle   = color;
+    ctx.globalAlpha = 0.85;
+    roundRect(ctx, padL, y + 6, Math.max(barLen, 2), rowH - 12, 3);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+
+    // Value
+    ctx.fillStyle = color;
+    ctx.font      = `bold 10px sans-serif`;
+    ctx.textAlign = 'left';
+    ctx.fillText(fmt(d.total), padL + barLen + 6, y + rowH * 0.62);
+
+    // Row separator
+    ctx.strokeStyle = C.grid; ctx.lineWidth = 0.5;
+    ctx.beginPath(); ctx.moveTo(padL, y + rowH); ctx.lineTo(W - padR + 60, y + rowH); ctx.stroke();
+  });
+  ctx.textAlign = 'left';
+
+  drawFooter(ctx, W, H);
+  downloadCanvas(canvas, `Expenses-${periodLabel}`);
 }
 
 // ────────────────────────────────────────────────────────────────
-// 3. Sales / Revenue — vertical bar chart
+// 3. Sales Report — 4-bar: Gross Revenue / COGS / Expenses / Net Profit
 // ────────────────────────────────────────────────────────────────
-export async function downloadSalesPng(
+export function downloadSalesPng(
   revenue: number,
   cogs: number,
   operatingExpenses: number,
   netProfit: number,
   periodLabel: string
 ) {
-  // For "Sales" we show a revenue breakdown: what came in vs what went out
-  const W = 592, H = 220, padL = 70, padB = 50, padT = 20, padR = 20;
-  const plotW = W - padL - padR;
-  const plotH = H - padT - padB;
+  const W = 600, H = 320;
+  const canvas = document.createElement('canvas');
+  canvas.width  = W * DPR; canvas.height = H * DPR;
+  const ctx = canvas.getContext('2d')!;
+  ctx.scale(DPR, DPR);
+  ctx.fillStyle = C.bg; ctx.fillRect(0, 0, W, H);
+
+  drawHeader(ctx, 'Sales Report', periodLabel, W);
+
+  const padL = 68, padR = 20, padT = 70, padB = 55;
+  const cW = W - padL - padR;
+  const cH = H - padT - padB;
 
   const sections = [
-    { label: 'Gross Revenue',  value: revenue,                color: COLORS.revenue  },
-    { label: 'Ingredient Cost',value: cogs,                   color: COLORS.cogs     },
-    { label: 'Op. Expenses',   value: operatingExpenses,      color: COLORS.expenses },
-    { label: 'Net Profit',     value: Math.max(netProfit, 0), color: COLORS.profit   },
+    { label: 'Gross Revenue', value: revenue,                            color: C.revenue  },
+    { label: 'Ingr. Cost',    value: cogs,                               color: C.cogs     },
+    { label: 'Op. Expenses',  value: operatingExpenses,                  color: C.expenses },
+    { label: 'Net Profit',    value: Math.max(netProfit, 0),             color: netProfit >= 0 ? C.profit : C.loss },
   ];
-
   const maxVal = Math.max(...sections.map(s => s.value), 1);
-  const barW   = Math.floor(plotW / sections.length * 0.55);
-  const gap    = Math.floor(plotW / sections.length);
+  const barW   = Math.floor(cW / sections.length * 0.5);
+  const gap    = cW / sections.length;
 
+  // Grid
   const yTicks = 4;
-  let grid = '';
   for (let i = 0; i <= yTicks; i++) {
-    const y   = padT + plotH - (i / yTicks) * plotH;
+    const y   = padT + cH - (i / yTicks) * cH;
     const val = (i / yTicks) * maxVal;
-    grid += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#e5e7eb" stroke-width="1"/>`;
-    grid += `<text x="${padL - 6}" y="${y + 4}" text-anchor="end" font-size="10" fill="#9ca3af">${money(val)}</text>`;
+    ctx.strokeStyle = C.grid; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(W - padR, y); ctx.stroke();
+    ctx.fillStyle = C.muted; ctx.font = `9px sans-serif`;
+    ctx.textAlign = 'right';
+    ctx.fillText(fmt(val), padL - 4, y + 4);
   }
+  ctx.textAlign = 'left';
 
-  let bars = '';
   sections.forEach((s, i) => {
-    const barH = (s.value / maxVal) * plotH;
+    const barH = (s.value / maxVal) * cH;
     const x    = padL + i * gap + (gap - barW) / 2;
-    const y    = padT + plotH - barH;
-    bars += `<rect x="${x}" y="${y}" width="${barW}" height="${barH}" rx="4" fill="${s.color}" opacity="0.9"/>`;
-    bars += `<text x="${x + barW / 2}" y="${y - 5}" text-anchor="middle" font-size="10" fill="${s.color}" font-weight="600">${money(s.value)}</text>`;
-    // Multi-line x-axis label
+    const y    = padT + cH - barH;
+
+    ctx.fillStyle = s.color; ctx.globalAlpha = 0.9;
+    roundRect(ctx, x, y, barW, barH, 4);
+    ctx.fill(); ctx.globalAlpha = 1;
+
+    ctx.fillStyle = s.color; ctx.font = `bold 9px sans-serif`; ctx.textAlign = 'center';
+    ctx.fillText(fmt(s.value), x + barW / 2, Math.max(y - 4, padT + 10));
+
+    ctx.fillStyle = C.axis; ctx.font = `9px sans-serif`;
     const words = s.label.split(' ');
-    if (words.length === 1) {
-      bars += `<text x="${x + barW / 2}" y="${H - padB + 14}" text-anchor="middle" font-size="10" fill="#374151">${esc(s.label)}</text>`;
+    if (words.length <= 1) {
+      ctx.fillText(s.label, x + barW / 2, padT + cH + 14);
     } else {
-      bars += `<text x="${x + barW / 2}" y="${H - padB + 12}" text-anchor="middle" font-size="10" fill="#374151">${esc(words[0])}</text>`;
-      bars += `<text x="${x + barW / 2}" y="${H - padB + 24}" text-anchor="middle" font-size="10" fill="#374151">${esc(words.slice(1).join(' '))}</text>`;
+      ctx.fillText(words[0],              x + barW / 2, padT + cH + 13);
+      ctx.fillText(words.slice(1).join(' '), x + barW / 2, padT + cH + 24);
     }
   });
+  ctx.textAlign = 'left';
 
-  const baseY = padT + plotH;
-  const svg = `<svg width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg">
-    ${grid}
-    <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${baseY}" stroke="#d1d5db" stroke-width="1"/>
-    ${bars}
-    <line x1="${padL}" y1="${baseY}" x2="${W - padR}" y2="${baseY}" stroke="#374151" stroke-width="1.5"/>
-  </svg>`;
+  ctx.strokeStyle = C.axis; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(padL, padT + cH); ctx.lineTo(W - padR, padT + cH); ctx.stroke();
+  ctx.strokeStyle = C.grid; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(padL, padT); ctx.lineTo(padL, padT + cH); ctx.stroke();
 
-  await captureAndDownload(svg, 'Sales Report', periodLabel, `Sales-${periodLabel}`);
+  drawFooter(ctx, W, H);
+  downloadCanvas(canvas, `Sales-${periodLabel}`);
+}
+
+// ── Canvas helper: rounded rectangle ──────────────────────────
+function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  if (h < 0) { y += h; h = -h; }
+  if (h < r * 2) r = h / 2;
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
 }
