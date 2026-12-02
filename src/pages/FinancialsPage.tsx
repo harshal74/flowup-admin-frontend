@@ -12,6 +12,32 @@ import API from '../lib/api';
 import { downloadChartAsPng } from '../lib/downloadChart';
 import { downloadSalesPng, downloadExpensesPng, downloadSummaryPng } from '../lib/generateFinancialChartPng';
 
+// ── Daily download rate limit ──────────────────────────────────
+// 15 downloads (CSV + PNG combined) per admin per calendar day,
+// tracked in localStorage. Resets at midnight (local time).
+const DL_LIMIT = 15;
+const DL_KEY   = 'flowup_fin_dl';
+
+function getDailyCount(): number {
+  try {
+    const raw  = localStorage.getItem(DL_KEY);
+    if (!raw) return 0;
+    const { date, count } = JSON.parse(raw);
+    const today = new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD local
+    return date === today ? (count || 0) : 0;
+  } catch { return 0; }
+}
+
+function incrementDailyCount(): number {
+  try {
+    const today   = new Date().toLocaleDateString('en-CA');
+    const current = getDailyCount();
+    const next    = current + 1;
+    localStorage.setItem(DL_KEY, JSON.stringify({ date: today, count: next }));
+    return next;
+  } catch { return 0; }
+}
+
 // ── Types (backend is source of truth) ──────────────────────────
 const EXPENSE_CATEGORIES = [
   'STAFF_SALARY', 'RENT', 'ELECTRICITY', 'WATER', 'INTERNET', 'GAS',
@@ -111,16 +137,26 @@ export function FinancialsPage() {
   const reqIdRef = useRef<number>(0);
 
   // ── Chart download refs ───────────────────────────────────────
-  const plChartRef    = useRef<HTMLDivElement>(null);  // P&L bar chart card
-  const expChartRef   = useRef<HTMLDivElement>(null);  // Expense breakdown card
-  const summaryRef    = useRef<HTMLDivElement>(null);  // P&L stat cards
+  const plChartRef    = useRef<HTMLDivElement>(null);
+  const expChartRef   = useRef<HTMLDivElement>(null);
+  const summaryRef    = useRef<HTMLDivElement>(null);
   const [downloading, setDownloading] = useState<string | null>(null);
+
+  // Live daily download count — re-reads from localStorage so it stays in sync
+  // even if the admin opens multiple tabs.
+  const [dailyCount, setDailyCount] = useState<number>(() => getDailyCount());
+  const limitReached = dailyCount >= DL_LIMIT;
+
+  /** Call after every successful download to sync the badge. */
+  const afterDownload = () => setDailyCount(incrementDailyCount());
 
   const handleDownload = async (ref: React.RefObject<HTMLDivElement>, name: string, label: string) => {
     if (downloading) return;
+    if (limitReached) { toast.error(`Daily download limit of ${DL_LIMIT} reached. Try again tomorrow.`); return; }
     setDownloading(name);
     try {
       await downloadChartAsPng(ref.current, label);
+      afterDownload();
     } catch {
       toast.error('Could not capture chart. Please try again.');
     } finally {
@@ -132,6 +168,7 @@ export function FinancialsPage() {
   const handlePngExport = async (type: 'sales' | 'expenses' | 'summary') => {
     if (!summary) { toast.error('No data loaded yet. Select a date range first.'); return; }
     if (downloading || exporting) return;
+    if (limitReached) { toast.error(`Daily download limit of ${DL_LIMIT} reached. Try again tomorrow.`); return; }
     const label = summary.range?.label || range;
     setDownloading(`${type}-gen`);
     try {
@@ -142,6 +179,7 @@ export function FinancialsPage() {
       } else {
         await downloadSummaryPng(summary, label);
       }
+      afterDownload();
     } catch {
       toast.error('Could not generate chart. Please try again.');
     } finally {
@@ -168,6 +206,10 @@ export function FinancialsPage() {
       toast.error('Pick a start and end date first.');
       return;
     }
+    if (limitReached) {
+      toast.error(`Daily download limit of ${DL_LIMIT} reached. Try again tomorrow.`);
+      return;
+    }
     setExporting(type);
     try {
       const res = await API.get(`/financials/export?type=${type}&${rangeQuery()}`, { responseType: 'blob' });
@@ -179,6 +221,7 @@ export function FinancialsPage() {
       a.click();
       a.remove();
       URL.revokeObjectURL(url);
+      afterDownload();
     } catch {
       toast.error('Failed to export. Please try again.');
     } finally {
@@ -383,6 +426,18 @@ export function FinancialsPage() {
           <p className="text-secondary-500 dark:text-secondary-400">Profit &amp; Loss overview and expense management</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {/* Daily limit indicator */}
+          <span className={`text-xs px-2 py-1 rounded-full font-medium ${
+            limitReached
+              ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'
+              : dailyCount >= DL_LIMIT - 3
+              ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400'
+              : 'bg-secondary-100 text-secondary-500 dark:bg-secondary-700 dark:text-secondary-400'
+          }`}>
+            {limitReached
+              ? `Download limit reached (${DL_LIMIT}/${DL_LIMIT}) · resets tomorrow`
+              : `Downloads today: ${dailyCount}/${DL_LIMIT}`}
+          </span>
           {/* CSV + PNG pairs for each data type */}
           {(['sales', 'expenses', 'summary'] as const).map((t) => (
             <div key={t} className="flex items-center gap-1">
