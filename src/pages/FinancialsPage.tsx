@@ -10,6 +10,7 @@ import {
 import toast from 'react-hot-toast';
 import API from '../lib/api';
 import { downloadChartAsPng } from '../lib/downloadChart';
+import { downloadSalesPng, downloadExpensesPng, downloadSummaryPng } from '../lib/generateFinancialChartPng';
 
 // ── Types (backend is source of truth) ──────────────────────────
 const EXPENSE_CATEGORIES = [
@@ -122,6 +123,27 @@ export function FinancialsPage() {
       await downloadChartAsPng(ref.current, label);
     } catch {
       toast.error('Could not capture chart. Please try again.');
+    } finally {
+      setDownloading(null);
+    }
+  };
+
+  // ── Generate dedicated chart PNG for each data type ──────────
+  const handlePngExport = async (type: 'sales' | 'expenses' | 'summary') => {
+    if (!summary) { toast.error('No data loaded yet. Select a date range first.'); return; }
+    if (downloading || exporting) return;
+    const label = summary.range?.label || range;
+    setDownloading(`${type}-gen`);
+    try {
+      if (type === 'sales') {
+        await downloadSalesPng(summary.revenue, summary.cogs, summary.operatingExpenses, summary.netProfit, label);
+      } else if (type === 'expenses') {
+        await downloadExpensesPng(summary.expenseByCategory, label, CATEGORY_LABEL);
+      } else {
+        await downloadSummaryPng(summary, label);
+      }
+    } catch {
+      toast.error('Could not generate chart. Please try again.');
     } finally {
       setDownloading(null);
     }
@@ -362,42 +384,28 @@ export function FinancialsPage() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {/* CSV + PNG pairs for each data type */}
-          {(['sales', 'expenses', 'summary'] as const).map((t) => {
-            // Map each CSV type to its corresponding chart ref and download label
-            const chartRef = t === 'sales'    ? summaryRef
-                           : t === 'expenses' ? expChartRef
-                           :                   plChartRef;
-            const pngKey  = t === 'sales'    ? 'sum-png'
-                          : t === 'expenses' ? 'exp-png'
-                          :                   'pl-png';
-            const pngName = t === 'sales'
-              ? `Sales-Summary-${summary?.range?.label || range}`
-              : t === 'expenses'
-              ? `Expenses-${summary?.range?.label || range}`
-              : `P-and-L-Summary-${summary?.range?.label || range}`;
-            return (
-              <div key={t} className="flex items-center gap-1">
-                <button
-                  onClick={() => exportCsv(t)}
-                  disabled={exporting !== null || !!downloading}
-                  className="btn btn-secondary text-sm disabled:opacity-60"
-                  title={`Download ${t} for the selected period as CSV (opens in Excel)`}
-                >
-                  {exporting === t ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
-                  {t === 'sales' ? 'Sales CSV' : t === 'expenses' ? 'Expenses CSV' : 'Summary CSV'}
-                </button>
-                <button
-                  onClick={() => handleDownload(chartRef, pngKey, pngName)}
-                  disabled={exporting !== null || !!downloading}
-                  className="btn btn-secondary text-sm disabled:opacity-60 px-2.5"
-                  title={`Download ${t} chart as PNG image`}
-                >
-                  {downloading === pngKey ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
-                  PNG
-                </button>
-              </div>
-            );
-          })}
+          {(['sales', 'expenses', 'summary'] as const).map((t) => (
+            <div key={t} className="flex items-center gap-1">
+              <button
+                onClick={() => exportCsv(t)}
+                disabled={exporting !== null || !!downloading}
+                className="btn btn-secondary text-sm disabled:opacity-60"
+                title={`Download ${t} for the selected period as CSV (opens in Excel)`}
+              >
+                {exporting === t ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+                {t === 'sales' ? 'Sales CSV' : t === 'expenses' ? 'Expenses CSV' : 'Summary CSV'}
+              </button>
+              <button
+                onClick={() => handlePngExport(t)}
+                disabled={exporting !== null || !!downloading || !summary}
+                className="btn btn-secondary text-sm disabled:opacity-60 px-2.5"
+                title={`Download ${t} as a chart PNG image`}
+              >
+                {downloading === `${t}-gen` ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+                PNG
+              </button>
+            </div>
+          ))}
           <button onClick={openAdd} className="btn btn-primary"><Plus className="w-5 h-5" /> Add Expense</button>
         </div>
       </div>
