@@ -1,9 +1,9 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { motion } from 'framer-motion';
 import {
   ShoppingBag, DollarSign, Users, Clock,
   TrendingUp, TrendingDown, ArrowRight, ChefHat,
-  ChevronLeft, ChevronRight,
+  ChevronLeft, ChevronRight, Download, Loader2,
 } from 'lucide-react';
 import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip,
@@ -12,6 +12,7 @@ import {
 import API from '../lib/api';
 import socket from '../lib/socket';
 import type { Order } from '../types';
+import { downloadChartAsPng } from '../lib/downloadChart';
 
 // ─────────────────────────────────────────────────────────────────
 // Constants
@@ -189,6 +190,25 @@ export function DashboardPage() {
 
   const [period, setPeriod]   = useState<Period>('weekly');
   const [offset, setOffset]   = useState(0);
+
+  // ── Chart download refs ────────────────────────────────────────
+  const revenueChartRef  = useRef<HTMLDivElement>(null);
+  const statusChartRef   = useRef<HTMLDivElement>(null);
+  const topItemsRef      = useRef<HTMLDivElement>(null);
+  const catRevenueRef    = useRef<HTMLDivElement>(null);
+  const [downloading, setDownloading] = useState<string | null>(null);
+
+  const handleDownload = useCallback(async (ref: React.RefObject<HTMLDivElement>, key: string, label: string) => {
+    if (downloading) return;
+    setDownloading(key);
+    try {
+      await downloadChartAsPng(ref.current, label);
+    } catch {
+      // silent — utility already logs
+    } finally {
+      setDownloading(null);
+    }
+  }, [downloading]);
 
   // Fetch ALL orders once on mount; then keep in sync via socket
   useEffect(() => {
@@ -509,10 +529,22 @@ export function DashboardPage() {
         <motion.div
           initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}
           className="card p-6 lg:col-span-2"
+          ref={revenueChartRef}
         >
           <div className="flex items-start justify-between mb-1">
-            <h3 className="text-lg font-semibold text-secondary-900 dark:text-white">Revenue Overview</h3>
-            <span className="text-xs text-secondary-400 dark:text-secondary-500 mt-1">{periodLabel}</span>
+            <div>
+              <h3 className="text-lg font-semibold text-secondary-900 dark:text-white">Revenue</h3>
+              <p className="text-xs text-secondary-400">{periodLabel}</p>
+            </div>
+            <button
+              onClick={() => handleDownload(revenueChartRef, 'revenue', `Revenue-${periodLabel}`)}
+              disabled={!!downloading}
+              className="btn btn-secondary text-xs py-1.5 px-2.5 flex items-center gap-1 ml-2 disabled:opacity-50"
+              title="Download as PNG"
+            >
+              {downloading === 'revenue' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+              PNG
+            </button>
           </div>
 
           {/* Sub-label explaining X-axis grouping */}
@@ -565,8 +597,20 @@ export function DashboardPage() {
         <motion.div
           initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }}
           className="card p-6"
+          ref={statusChartRef}
         >
-          <h3 className="text-lg font-semibold text-secondary-900 dark:text-white mb-1">Order Status</h3>
+          <div className="flex items-start justify-between mb-1">
+            <h3 className="text-lg font-semibold text-secondary-900 dark:text-white">Order Status</h3>
+            <button
+              onClick={() => handleDownload(statusChartRef, 'status', `Order-Status-${periodLabel}`)}
+              disabled={!!downloading}
+              className="btn btn-secondary text-xs py-1.5 px-2.5 flex items-center gap-1 ml-2 disabled:opacity-50"
+              title="Download as PNG"
+            >
+              {downloading === 'status' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+              PNG
+            </button>
+          </div>
           <p className="text-xs text-secondary-400 mb-4">{period === 'total' ? 'All time' : periodLabel}</p>
           {statusChart.length === 0 ? (
             <div className="h-48 flex items-center justify-center text-secondary-400 text-sm">No data</div>
@@ -656,9 +700,22 @@ export function DashboardPage() {
         </motion.div>
 
         {/* Top Selling Items (scoped to selected period) */}
-        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.4 }} className="card p-6">
-          <h3 className="text-lg font-semibold text-secondary-900 dark:text-white mb-1">Top Selling Items</h3>
-          <p className="text-xs text-secondary-400 mb-4">Based on {periodLabel}</p>
+        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.4 }} className="card p-6" ref={topItemsRef}>
+          <div className="flex items-start justify-between mb-1">
+            <div>
+              <h3 className="text-lg font-semibold text-secondary-900 dark:text-white">Top Selling Items</h3>
+              <p className="text-xs text-secondary-400 mb-4">Based on {periodLabel}</p>
+            </div>
+            <button
+              onClick={() => handleDownload(topItemsRef, 'topitems', `Top-Items-${periodLabel}`)}
+              disabled={!!downloading}
+              className="btn btn-secondary text-xs py-1.5 px-2.5 flex items-center gap-1 ml-2 shrink-0 disabled:opacity-50"
+              title="Download as PNG"
+            >
+              {downloading === 'topitems' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+              PNG
+            </button>
+          </div>
           {topItems.length === 0 ? (
             <div className="py-8 text-center">
               <TrendingUp className="w-12 h-12 mx-auto text-secondary-300 dark:text-secondary-600 mb-2" />
@@ -686,9 +743,22 @@ export function DashboardPage() {
 
       {/* ── Revenue by Category ───────────────────────────────────── */}
       {(categoryRevenue.length > 0 || itemSalesLoading) && (
-        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.5 }} className="card p-6">
-          <h3 className="text-lg font-semibold text-secondary-900 dark:text-white mb-1">Revenue by Category</h3>
-          <p className="text-xs text-secondary-400 mb-4">Based on {periodLabel} — COMPLETED + PAID orders</p>
+        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.5 }} className="card p-6" ref={catRevenueRef}>
+          <div className="flex items-start justify-between mb-1">
+            <div>
+              <h3 className="text-lg font-semibold text-secondary-900 dark:text-white">Revenue by Category</h3>
+              <p className="text-xs text-secondary-400 mb-4">Based on {periodLabel} — COMPLETED + PAID orders</p>
+            </div>
+            <button
+              onClick={() => handleDownload(catRevenueRef, 'catrev', `Revenue-by-Category-${periodLabel}`)}
+              disabled={!!downloading}
+              className="btn btn-secondary text-xs py-1.5 px-2.5 flex items-center gap-1 ml-2 shrink-0 disabled:opacity-50"
+              title="Download as PNG"
+            >
+              {downloading === 'catrev' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+              PNG
+            </button>
+          </div>
           {itemSalesLoading ? (
             <div className="h-48 skeleton rounded-xl" />
           ) : categoryRevenue.length === 0 ? (

@@ -9,6 +9,7 @@ import {
 } from 'recharts';
 import toast from 'react-hot-toast';
 import API from '../lib/api';
+import { downloadChartAsPng } from '../lib/downloadChart';
 
 // ── Types (backend is source of truth) ──────────────────────────
 const EXPENSE_CATEGORIES = [
@@ -107,6 +108,24 @@ export function FinancialsPage() {
 
   // ── Race-condition fix (Part 2): track the request ID so stale responses are ignored.
   const reqIdRef = useRef<number>(0);
+
+  // ── Chart download refs ───────────────────────────────────────
+  const plChartRef    = useRef<HTMLDivElement>(null);  // P&L bar chart card
+  const expChartRef   = useRef<HTMLDivElement>(null);  // Expense breakdown card
+  const summaryRef    = useRef<HTMLDivElement>(null);  // P&L stat cards
+  const [downloading, setDownloading] = useState<string | null>(null);
+
+  const handleDownload = async (ref: React.RefObject<HTMLDivElement>, name: string, label: string) => {
+    if (downloading) return;
+    setDownloading(name);
+    try {
+      await downloadChartAsPng(ref.current, label);
+    } catch {
+      toast.error('Could not capture chart. Please try again.');
+    } finally {
+      setDownloading(null);
+    }
+  };
 
   // Build the summary/expenses query string for the active range.
   const rangeQuery = useCallback(() => {
@@ -342,18 +361,43 @@ export function FinancialsPage() {
           <p className="text-secondary-500 dark:text-secondary-400">Profit &amp; Loss overview and expense management</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {(['sales', 'expenses', 'summary'] as const).map((t) => (
-            <button
-              key={t}
-              onClick={() => exportCsv(t)}
-              disabled={exporting !== null}
-              className="btn btn-secondary text-sm disabled:opacity-60"
-              title={`Download ${t} for the selected period as CSV (opens in Excel)`}
-            >
-              {exporting === t ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
-              {t === 'sales' ? 'Sales CSV' : t === 'expenses' ? 'Expenses CSV' : 'Summary CSV'}
-            </button>
-          ))}
+          {/* CSV + PNG pairs for each data type */}
+          {(['sales', 'expenses', 'summary'] as const).map((t) => {
+            // Map each CSV type to its corresponding chart ref and download label
+            const chartRef = t === 'sales'    ? summaryRef
+                           : t === 'expenses' ? expChartRef
+                           :                   plChartRef;
+            const pngKey  = t === 'sales'    ? 'sum-png'
+                          : t === 'expenses' ? 'exp-png'
+                          :                   'pl-png';
+            const pngName = t === 'sales'
+              ? `Sales-Summary-${summary?.range?.label || range}`
+              : t === 'expenses'
+              ? `Expenses-${summary?.range?.label || range}`
+              : `P-and-L-Summary-${summary?.range?.label || range}`;
+            return (
+              <div key={t} className="flex items-center gap-1">
+                <button
+                  onClick={() => exportCsv(t)}
+                  disabled={exporting !== null || !!downloading}
+                  className="btn btn-secondary text-sm disabled:opacity-60"
+                  title={`Download ${t} for the selected period as CSV (opens in Excel)`}
+                >
+                  {exporting === t ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+                  {t === 'sales' ? 'Sales CSV' : t === 'expenses' ? 'Expenses CSV' : 'Summary CSV'}
+                </button>
+                <button
+                  onClick={() => handleDownload(chartRef, pngKey, pngName)}
+                  disabled={exporting !== null || !!downloading}
+                  className="btn btn-secondary text-sm disabled:opacity-60 px-2.5"
+                  title={`Download ${t} chart as PNG image`}
+                >
+                  {downloading === pngKey ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+                  PNG
+                </button>
+              </div>
+            );
+          })}
           <button onClick={openAdd} className="btn btn-primary"><Plus className="w-5 h-5" /> Add Expense</button>
         </div>
       </div>
@@ -455,7 +499,7 @@ export function FinancialsPage() {
           )}
 
           {/* Summary cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4" ref={summaryRef}>
             {cards.map((c) => (
               <div key={c.label} className={`card p-4 ${c.bg}`}>
                 <div className="flex items-start justify-between gap-2">
@@ -524,9 +568,22 @@ export function FinancialsPage() {
 
           {/* Chart + category breakdown */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <div className="card p-5">
-              <h2 className="font-semibold text-secondary-900 dark:text-white mb-1">Sales vs Costs Overview</h2>
-              <p className="text-xs text-secondary-400 mb-3">Visual comparison of sales, ingredient cost, running expenses and final profit</p>
+            <div className="card p-5" ref={plChartRef}>
+              <div className="flex items-start justify-between mb-1">
+                <div>
+                  <h2 className="font-semibold text-secondary-900 dark:text-white">Sales vs Costs Overview</h2>
+                  <p className="text-xs text-secondary-400 mb-3">Visual comparison of sales, ingredient cost, running expenses and final profit</p>
+                </div>
+                <button
+                  onClick={() => handleDownload(plChartRef, 'pl', `P&L-${summary?.range?.label || range}`)}
+                  disabled={!!downloading}
+                  className="btn btn-secondary text-xs py-1.5 px-2.5 flex items-center gap-1 shrink-0 ml-2 disabled:opacity-50"
+                  title="Download chart as PNG"
+                >
+                  {downloading === 'pl' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+                  PNG
+                </button>
+              </div>
               <div style={{ width: '100%', height: 240 }}>
                 <ResponsiveContainer>
                   <BarChart data={chartData}>
@@ -541,9 +598,22 @@ export function FinancialsPage() {
               </div>
             </div>
 
-            <div className="card p-5">
-              <h2 className="font-semibold text-secondary-900 dark:text-white mb-1">Running Expenses by Type</h2>
-              <p className="text-xs text-secondary-400 mb-3">Where your money is being spent</p>
+            <div className="card p-5" ref={expChartRef}>
+              <div className="flex items-start justify-between mb-1">
+                <div>
+                  <h2 className="font-semibold text-secondary-900 dark:text-white">Running Expenses by Type</h2>
+                  <p className="text-xs text-secondary-400 mb-3">Where your money is being spent</p>
+                </div>
+                <button
+                  onClick={() => handleDownload(expChartRef, 'exp', `Expenses-${summary?.range?.label || range}`)}
+                  disabled={!!downloading}
+                  className="btn btn-secondary text-xs py-1.5 px-2.5 flex items-center gap-1 shrink-0 ml-2 disabled:opacity-50"
+                  title="Download chart as PNG"
+                >
+                  {downloading === 'exp' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+                  PNG
+                </button>
+              </div>
               {summary.expenseByCategory.length === 0 ? (
                 <p className="text-sm text-secondary-500 py-4 text-center">No running expenses recorded in this period.</p>
               ) : (
