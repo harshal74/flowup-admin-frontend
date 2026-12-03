@@ -551,6 +551,9 @@ export default function TablesPage() {
   const [orders,       setOrders]       = useState<Order[]>([]);
   const [waiterReqs,   setWaiterReqs]   = useState<WaiterReq[]>([]);
   const [reservations, setReservations] = useState<TableReservation[]>([]);
+
+  // ── Table drill-down — show active orders for a specific table ──
+  const [drillTable, setDrillTable] = useState<number | null>(null);
   const [loading,      setLoading]      = useState(true);
   const [refreshing,   setRefreshing]   = useState(false);
   const [acting,       setActing]       = useState<string | null>(null);
@@ -693,6 +696,16 @@ export default function TablesPage() {
   const tables   = buildTableList(totalTables, orders, waiterReqs, reservations, cleans);
   const occupied = tables.filter(t => t.status !== 'Available').length;
 
+  // Orders for the drill-down panel
+  const drillOrders = drillTable
+    ? orders.filter(o =>
+        o.tableNumber === drillTable &&
+        o.orderType === 'DINE_IN' &&
+        o.paymentStatus !== 'PAID' &&
+        !['REJECTED', 'CANCELLED'].includes(o.status)
+      )
+    : [];
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -740,7 +753,16 @@ export default function TablesPage() {
 
             return (
               <div key={table.number}
-                className={`card p-3 flex flex-col items-center gap-1 ${style.bg} border ${style.border} transition-all`}>
+                onClick={() => {
+                  if (['Occupied','Bill Requested','Waiter Requested'].includes(table.status)) {
+                    setDrillTable(prev => prev === table.number ? null : table.number);
+                  }
+                }}
+                className={`card p-3 flex flex-col items-center gap-1 ${style.bg} border ${
+                  drillTable === table.number ? 'border-primary-500 ring-2 ring-primary-500/30' : style.border
+                } transition-all ${
+                  ['Occupied','Bill Requested','Waiter Requested'].includes(table.status) ? 'cursor-pointer hover:opacity-80' : ''
+                }`}>
                 <Table2 className={`w-4 h-4 ${style.text} opacity-60`} />
                 <p className="text-xl font-black text-secondary-900 dark:text-white leading-none">{table.number}</p>
                 <p className={`text-[10px] font-semibold text-center ${style.text} leading-tight`}>{style.label}</p>
@@ -814,6 +836,53 @@ export default function TablesPage() {
             );
           })}
         </motion.div>
+      )}
+
+      {/* ── Table order drill-down panel ───────────────────────── */}
+      {drillTable && (
+        <div className="card p-5 border-primary-200 dark:border-primary-800 bg-primary-50/40 dark:bg-primary-900/10">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="font-semibold text-secondary-900 dark:text-white flex items-center gap-2">
+              <Table2 className="w-4 h-4 text-primary-500" />
+              Table {drillTable} — Active Orders
+            </h3>
+            <button onClick={() => setDrillTable(null)} className="p-1.5 rounded-lg hover:bg-secondary-100 dark:hover:bg-secondary-700">
+              <X className="w-4 h-4 text-secondary-400" />
+            </button>
+          </div>
+          {drillOrders.length === 0 ? (
+            <p className="text-sm text-secondary-400 py-2">No active orders found for this table.</p>
+          ) : (
+            <div className="space-y-2">
+              {drillOrders.map(o => (
+                <div key={o._id} className="flex items-center gap-3 bg-white dark:bg-secondary-800 rounded-xl p-3 border border-secondary-100 dark:border-secondary-700">
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-xs font-bold text-primary-600 dark:text-primary-400">#{o.orderNumber}</span>
+                      <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-medium ${
+                        o.status === 'PENDING'   ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400' :
+                        o.status === 'PREPARING' ? 'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400' :
+                        o.status === 'READY'     ? 'bg-teal-100 text-teal-700 dark:bg-teal-900/30 dark:text-teal-400' :
+                        'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400'
+                      }`}>{o.status}</span>
+                    </div>
+                    <p className="text-xs text-secondary-500 mt-0.5">{o.customerId?.name || 'Guest'}</p>
+                    <div className="flex flex-wrap gap-1 mt-1">
+                      {(o.items || []).slice(0, 3).map((item, i) => (
+                        <span key={i} className="text-[10px] text-secondary-400">{item.quantity}× {item.name}</span>
+                      ))}
+                      {(o.items || []).length > 3 && <span className="text-[10px] text-secondary-400">+{o.items.length - 3} more</span>}
+                    </div>
+                  </div>
+                  <span className="font-bold text-sm text-secondary-900 dark:text-white shrink-0">₹{o.totalAmount?.toFixed(2)}</span>
+                </div>
+              ))}
+              <p className="text-xs text-secondary-400 text-right">
+                Total: ₹{drillOrders.reduce((s, o) => s + (o.totalAmount || 0), 0).toFixed(2)}
+              </p>
+            </div>
+          )}
+        </div>
       )}
 
       {/* Reserve/Edit modal */}

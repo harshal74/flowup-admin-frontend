@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Search, Filter, X, Eye, Check, Clock, ChefHat, Package,
@@ -45,6 +45,23 @@ export function OrdersPage() {
   const [rejectTargetId, setRejectTargetId] = useState<string | null>(null);
   const [rejectReason, setRejectReason]     = useState('');
   const [statusUpdating, setStatusUpdating] = useState<string | null>(null);
+
+  // ── Quick search (order # or mobile) ─────────────────────────
+  const [quickSearch,  setQuickSearch]  = useState('');
+  const [quickResults, setQuickResults] = useState<Order[]>([]);
+  const quickTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const handleQuickSearch = useCallback((val: string) => {
+    setQuickSearch(val);
+    if (quickTimeout.current) clearTimeout(quickTimeout.current);
+    if (!val.trim()) { setQuickResults([]); return; }
+    quickTimeout.current = setTimeout(async () => {
+      try {
+        const res = await API.get(`/orders/search?q=${encodeURIComponent(val.trim())}`);
+        setQuickResults(res.data.data || []);
+      } catch { setQuickResults([]); }
+    }, 300);
+  }, []);
 
   // ── Initial REST load + socket listeners ──────────────────────
   const fetchOrders = useCallback(async () => {
@@ -390,6 +407,32 @@ export function OrdersPage() {
             className="input pl-10 py-2 text-sm"
           />
         </div>
+        {/* Quick lookup by order number or mobile */}
+        <div className="relative max-w-xs">
+          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-secondary-400" />
+          <input
+            type="text"
+            value={quickSearch}
+            onChange={(e) => handleQuickSearch(e.target.value)}
+            placeholder="Quick: order # or mobile…"
+            className="input pl-10 py-2 text-sm"
+          />
+          {quickResults.length > 0 && (
+            <div className="absolute top-full left-0 right-0 mt-1 bg-white dark:bg-secondary-800 border border-secondary-200 dark:border-secondary-700 rounded-xl shadow-xl z-30 max-h-60 overflow-y-auto">
+              {quickResults.map((o) => (
+                <button key={o._id} onClick={() => { setSelectedOrder(o); setShowDrawer(true); setQuickResults([]); setQuickSearch(''); }}
+                  className="w-full flex items-center gap-3 px-3 py-2.5 hover:bg-secondary-50 dark:hover:bg-secondary-700 text-left transition-colors">
+                  <span className="font-mono text-xs text-primary-600 dark:text-primary-400 font-bold">#{o.orderNumber}</span>
+                  <span className="text-sm text-secondary-700 dark:text-secondary-300 truncate flex-1">{o.customerId?.name || 'Guest'}</span>
+                  <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-medium ${
+                    o.status === 'COMPLETED' ? 'bg-green-100 text-green-700' :
+                    o.status === 'PENDING' ? 'bg-amber-100 text-amber-700' : 'bg-secondary-100 text-secondary-600'
+                  }`}>{o.status}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
         <button
           onClick={() => setShowFilters(!showFilters)}
           className={`btn text-sm py-2 ${filterStatus || filterType ? 'btn-primary' : 'btn-secondary'}`}
@@ -658,7 +701,12 @@ export function OrdersPage() {
                     value={selectedOrder.status}
                     onChange={(e) => handleStatusUpdate(selectedOrder._id, e.target.value as OrderStatus)}
                     className="input"
-                    disabled={selectedOrder.status === 'REJECTED' || selectedOrder.status === 'CANCELLED' || statusUpdating === selectedOrder._id}
+                    disabled={
+                      selectedOrder.status === 'REJECTED' ||
+                      selectedOrder.status === 'CANCELLED' ||
+                      selectedOrder.status === 'COMPLETED' ||
+                      statusUpdating === selectedOrder._id
+                    }
                   >
                     {ORDER_STATUSES.map((s) => <option key={s} value={s}>{statusConfig[s].label}</option>)}
                   </select>

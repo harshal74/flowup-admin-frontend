@@ -437,8 +437,8 @@ export function DashboardPage() {
   // ─────────────────────────────────────────────────────────────────
   if (isLoading) return (
     <div className="animate-pulse space-y-6">
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 lg:gap-6">
-        {[1, 2, 3, 4].map((i) => (
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 lg:gap-6">
+        {[1, 2, 3, 4, 5].map((i) => (
           <div key={i} className="card p-6">
             <div className="skeleton h-4 w-20 mb-2" />
             <div className="skeleton h-8 w-32 mb-2" />
@@ -515,10 +515,11 @@ export function DashboardPage() {
       </div>
 
       {/* ── Stat Cards ───────────────────────────────────────────── */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 lg:gap-6">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 lg:gap-6">
         <StatCard title="Total Orders"    value={stats.totalOrders}    icon={ShoppingBag} trend={trends.ordersTrend}    color="#F97316" showTrend />
         <StatCard title="Total Revenue"   value={stats.totalRevenue}   icon={DollarSign}  trend={trends.revenueTrend}   color="#10B981" prefix="₹" showTrend />
         <StatCard title="Total Customers" value={stats.totalCustomers} icon={Users}       trend={trends.customersTrend} color="#3B82F6" showTrend />
+        <StatCard title="Avg Order Value" value={stats.totalOrders > 0 ? Math.round(stats.totalRevenue / stats.totalOrders) : 0} icon={ChefHat} color="#8B5CF6" prefix="₹" />
         <StatCard title="Pending Orders"  value={stats.pendingOrders}  icon={Clock}       color="#F59E0B" />
       </div>
 
