@@ -30,9 +30,19 @@ function getDailyCount(): number {
 
 function incrementDailyCount(): number {
   try {
-    const today   = new Date().toLocaleDateString('en-CA');
-    const current = getDailyCount();
-    const next    = current + 1;
+    const today = new Date().toLocaleDateString('en-CA');
+    // Re-read inside the increment so two tabs racing both see the
+    // freshest value. Not fully atomic (localStorage has no locks) but
+    // reduces the window from "unlimited" to at most 1 extra download.
+    const raw  = localStorage.getItem(DL_KEY);
+    let current = 0;
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed.date === today) current = parsed.count || 0;
+      } catch { /* corrupt — start from 0 */ }
+    }
+    const next = current + 1;
     localStorage.setItem(DL_KEY, JSON.stringify({ date: today, count: next }));
     return next;
   } catch { return 0; }

@@ -49,7 +49,19 @@ export function OrdersPage() {
   // ── Quick search (order # or mobile) ─────────────────────────
   const [quickSearch,  setQuickSearch]  = useState('');
   const [quickResults, setQuickResults] = useState<Order[]>([]);
-  const quickTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const quickTimeout  = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const quickSearchRef = useRef<HTMLDivElement>(null);  // for click-outside
+
+  // Close dropdown when clicking outside
+  useEffect(() => {
+    const handler = (e: MouseEvent) => {
+      if (quickSearchRef.current && !quickSearchRef.current.contains(e.target as Node)) {
+        setQuickResults([]);
+      }
+    };
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, []);
 
   const handleQuickSearch = useCallback((val: string) => {
     setQuickSearch(val);
@@ -408,7 +420,7 @@ export function OrdersPage() {
           />
         </div>
         {/* Quick lookup by order number or mobile */}
-        <div className="relative max-w-xs">
+        <div className="relative max-w-xs" ref={quickSearchRef}>
           <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-secondary-400" />
           <input
             type="text"
