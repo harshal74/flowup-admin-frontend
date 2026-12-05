@@ -33,6 +33,12 @@ export interface Restaurant {
 
   /** When false, Delivery orders are disabled — only Take Away and Dine In are available */
   onlineDeliveryEnabled?: boolean;
+  /** Automatically flip shopOpen at openingTime / closingTime */
+  autoHoursEnabled?: boolean;
+  /** Delivery radius in km (0 = no limit) */
+  deliveryRadiusKm?: number;
+  deliveryLatitude?: number | null;
+  deliveryLongitude?: number | null;
 
   createdAt?: string;
   updatedAt?: string;

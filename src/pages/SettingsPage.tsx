@@ -367,6 +367,27 @@ export function SettingsPage() {
               </div>
             </div>
 
+            {/* Auto-hours toggle — spans both columns */}
+            <div className="md:col-span-2 flex items-start justify-between gap-4 p-4 rounded-xl bg-secondary-50 dark:bg-secondary-700/40 border border-secondary-200 dark:border-secondary-700">
+              <div>
+                <p className="font-medium text-secondary-900 dark:text-white text-sm">Auto Open/Close</p>
+                <p className="text-xs text-secondary-500 dark:text-secondary-400 mt-0.5">
+                  Automatically open and close your shop at the times above. Turn this OFF to control it manually with the toggle on the sidebar.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => set('autoHoursEnabled' as any, !(formData as any).autoHoursEnabled)}
+                className={`shrink-0 relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+                  (formData as any).autoHoursEnabled ? 'bg-primary-600' : 'bg-secondary-300 dark:bg-secondary-600'
+                }`}
+              >
+                <span className={`inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ${
+                  (formData as any).autoHoursEnabled ? 'translate-x-6' : 'translate-x-1'
+                }`} />
+              </button>
+            </div>
+
             <div>
               <label className="label">Average Preparation Time (minutes)</label>
               <div className="relative">
@@ -438,6 +459,41 @@ export function SettingsPage() {
                 />
               </div>
               <p className="text-xs text-secondary-400 mt-1">Used to generate UPI QR codes on bills</p>
+            </div>
+
+            {/* Delivery radius */}
+            <div>
+              <label className="label">Delivery Radius (km)</label>
+              <div className="relative">
+                <MapPin className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-secondary-400" />
+                <input
+                  type="number" min={0} step={0.5}
+                  value={(formData as any).deliveryRadiusKm ?? 0}
+                  onChange={(e) => set('deliveryRadiusKm' as any, Number(e.target.value))}
+                  className="input pl-12" placeholder="0"
+                />
+              </div>
+              <p className="text-xs text-secondary-400 mt-1">0 = no limit. Enter your restaurant's GPS coordinates below to enable radius enforcement.</p>
+            </div>
+
+            <div>
+              <label className="label">Restaurant Latitude</label>
+              <input
+                type="number" step="any" min={-90} max={90}
+                value={(formData as any).deliveryLatitude ?? ''}
+                onChange={(e) => set('deliveryLatitude' as any, e.target.value ? Number(e.target.value) : null)}
+                className="input" placeholder="e.g. 19.0760"
+              />
+            </div>
+
+            <div>
+              <label className="label">Restaurant Longitude</label>
+              <input
+                type="number" step="any" min={-180} max={180}
+                value={(formData as any).deliveryLongitude ?? ''}
+                onChange={(e) => set('deliveryLongitude' as any, e.target.value ? Number(e.target.value) : null)}
+                className="input" placeholder="e.g. 72.8777"
+              />
             </div>
 
           </div>
