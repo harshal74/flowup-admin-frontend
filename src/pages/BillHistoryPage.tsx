@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 import { Search, Printer, X, ChevronLeft, ChevronRight, Loader2, Receipt } from "lucide-react";
 import toast from "react-hot-toast";
 import { getBillHistory } from "../services/billingService";
+import { useRestaurant } from "../context/RestaurantContext";
+import { printReceipt } from "../lib/printReceipt";
 
 interface HistoryBill {
   _id: string;
@@ -39,30 +41,11 @@ function customerOf(b: HistoryBill) {
   return { name: c?.name || "Guest", mobile: c?.mobile || "" };
 }
 
-function printBill(b: HistoryBill) {
-  const w = window.open("", "_blank", "width=420,height=700");
-  if (!w) { toast.error("Allow pop-ups to print."); return; }
-  const rows = b.items.map((i) => `<tr><td>${i.quantity} × ${esc(i.name)}</td><td style="text-align:right">${money(i.total)}</td></tr>`).join("");
-  const splits = (b.splits || []).map((s) => `<tr><td>${esc(s.label)} (${esc(s.paymentMethod)}, ${esc(s.paymentStatus)})</td><td style="text-align:right">${money(s.amount)}</td></tr>`).join("");
-  w.document.write(`<!doctype html><html><head><title>${esc(b.invoiceNumber)}</title>
-    <style>body{font-family:monospace;padding:16px;max-width:380px;margin:auto}td{padding:2px 0}h3{text-align:center;margin:4px 0}hr{border:0;border-top:1px dashed #000}</style></head><body>
-    <h3>Invoice ${esc(b.invoiceNumber)}</h3>
-    <div>${esc(when(b.createdAt))}${b.tableNumber ? ` · Table ${b.tableNumber}` : ""}</div><hr/>
-    <table width="100%">${rows}</table><hr/>
-    <table width="100%">
-      <tr><td>Subtotal</td><td style="text-align:right">${money(b.subtotal)}</td></tr>
-      ${(b.sgst || 0) > 0 ? `<tr><td>SGST</td><td style="text-align:right">${money(b.sgst)}</td></tr>` : ""}
-      ${(b.cgst || 0) > 0 ? `<tr><td>CGST</td><td style="text-align:right">${money(b.cgst)}</td></tr>` : ""}
-      ${b.discount > 0 ? `<tr><td>Discount</td><td style="text-align:right">−${money(b.discount)}</td></tr>` : ""}
-      <tr><td><b>Total</b></td><td style="text-align:right"><b>${money(b.grandTotal)}</b></td></tr>
-    </table>
-    ${splits ? `<hr/><div>Split payments</div><table width="100%">${splits}</table>` : ""}
-    <hr/><div>Status: ${esc(b.paymentStatus)} · ${esc(b.paymentMethod)}</div>
-    <script>window.onload=function(){window.print();}</script></body></html>`);
-  w.document.close();
-}
-
 export default function BillHistoryPage() {
+  const { restaurant } = useRestaurant();
+  const restaurantName = restaurant?.restaurantName || "FlowUp Restaurant";
+  const upiId          = restaurant?.upiId || "";
+
   const [bills, setBills] = useState<HistoryBill[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -250,7 +233,7 @@ export default function BillHistoryPage() {
                 </div>
               )}
               <p className="text-xs text-secondary-500">Status: {selected.paymentStatus} · {selected.paymentMethod}</p>
-              <button onClick={() => printBill(selected)} className="btn btn-primary w-full"><Printer className="w-4 h-4" /> Print</button>
+              <button onClick={() => printReceipt(selected, restaurantName, upiId, () => toast.error("Allow pop-ups to print."))} className="btn btn-primary w-full"><Printer className="w-4 h-4" /> Print Receipt</button>
             </div>
           </div>
         </div>

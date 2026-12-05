@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { QRCodeSVG } from "qrcode.react";
-import { CheckCircle, XCircle, Receipt, Loader2, MessageCircle, Split } from "lucide-react";
+import { CheckCircle, XCircle, Receipt, Loader2, MessageCircle, Split, Printer } from "lucide-react";
 import {
   SplitEditor, SplitPayments, isSplitBill,
   type SplitRequest, type PayMethod, type SplitType, type BillSplit,
 } from "./SplitBill";
+import { printReceipt } from "../../lib/printReceipt";
 
 interface BillData {
   splitType?: SplitType;
@@ -315,6 +316,17 @@ export default function BillReceiptModal({ bill, upiId, restaurantName, gstSetti
             >
               {cancelLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <XCircle className="w-4 h-4" />}
               Cancel
+            </button>
+            <button
+              onClick={() => printReceipt(bill, restaurantName, upiId, () => alert("Allow pop-ups to print."))}
+              className="flex items-center justify-center gap-1.5 px-3 py-3 rounded-xl
+                         bg-secondary-100 dark:bg-secondary-700
+                         text-secondary-600 dark:text-secondary-300
+                         hover:bg-secondary-200 dark:hover:bg-secondary-600
+                         font-medium transition-colors"
+              title="Print receipt"
+            >
+              <Printer className="w-4 h-4" />
             </button>
             {/* Split bills close automatically when the last split is paid */}
             {!split && (
