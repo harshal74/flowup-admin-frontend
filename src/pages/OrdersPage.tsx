@@ -250,6 +250,7 @@ export function OrdersPage() {
             : 'border-transparent'
         }`}
         onClick={() => { setSelectedOrder(order); setShowDrawer(true); }}
+        onTap={() => { setSelectedOrder(order); setShowDrawer(true); }}
       >
         {/* Header */}
         <div className="flex items-start justify-between gap-2 mb-2">
