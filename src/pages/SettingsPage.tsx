@@ -416,14 +416,32 @@ export function SettingsPage() {
 
             <div>
               <label className="label">Delivery Payment Mode</label>
+              {/* PAYMENT_FIRST and BOTH require Razorpay credentials to be configured
+                  in the Platform Admin panel. Disable them if no Key ID is set. */}
+              {!(restaurant as any)?.razorpayKeyId && (
+                <p className="text-xs text-amber-600 dark:text-amber-400 mb-1.5 flex items-center gap-1">
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                  Online payment options require Razorpay credentials. Contact your platform admin to configure them.
+                </p>
+              )}
               <select
                 value={(formData as any).deliveryPaymentMode || 'COD'}
                 onChange={(e) => set('deliveryPaymentMode' as any, e.target.value)}
                 className="input"
               >
                 <option value="COD">Cash on Delivery</option>
-                <option value="PAYMENT_FIRST">Payment First (Online)</option>
-                <option value="BOTH">Both (Customer Chooses)</option>
+                <option
+                  value="PAYMENT_FIRST"
+                  disabled={!(restaurant as any)?.razorpayKeyId}
+                >
+                  Payment First (Online){!(restaurant as any)?.razorpayKeyId ? ' — Razorpay not configured' : ''}
+                </option>
+                <option
+                  value="BOTH"
+                  disabled={!(restaurant as any)?.razorpayKeyId}
+                >
+                  Both (Customer Chooses){!(restaurant as any)?.razorpayKeyId ? ' — Razorpay not configured' : ''}
+                </option>
               </select>
               <p className="text-xs text-secondary-400 mt-1">
                 {(formData as any).deliveryPaymentMode === 'PAYMENT_FIRST'
