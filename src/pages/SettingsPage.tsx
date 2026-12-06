@@ -512,7 +512,10 @@ export function SettingsPage() {
                         toast.success(`Location detected: ${pos.coords.latitude.toFixed(5)}, ${pos.coords.longitude.toFixed(5)}`);
                       },
                       (err) => {
-                        if (err.code === 1) toast.error('Location permission denied. Please allow location access and try again.');
+                        if (err.code === 1) toast.error(
+                          'Location blocked. Go to your browser address bar → click the lock icon → set Location to "Allow", then try again.',
+                          { duration: 6000 }
+                        );
                         else toast.error('Could not detect location. Please enter coordinates manually.');
                       },
                       { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
