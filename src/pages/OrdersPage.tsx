@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Search, Filter, X, Eye, Check, Clock, ChefHat, Package,
@@ -247,7 +248,7 @@ export function OrdersPage() {
             ? 'border-amber-400 dark:border-amber-600 shadow-amber-100 dark:shadow-none'
             : 'border-transparent'
         }`}
-        onClick={() => { setSelectedOrder(order); setShowDrawer(true); }}
+        onClick={() => { console.log('[DEBUG] card clicked', order._id); setSelectedOrder(order); setShowDrawer(true); }}
       >
         {/* Header */}
         <div className="flex items-start justify-between gap-2 mb-2">
@@ -621,22 +622,23 @@ export function OrdersPage() {
         </div>
       )}
 
-      {/* ── Order Detail Drawer ───────────────────────────────────── */}
-      <AnimatePresence>
-        {showDrawer && selectedOrder && (
-          <>
-            {/* Backdrop — above sidebar (z-40) */}
-            <motion.div
-              initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-              className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm"
-              onClick={() => setShowDrawer(false)}
-            />
-            {/* Drawer */}
-            <motion.div
-              initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }}
-              transition={{ type: 'spring', damping: 28, stiffness: 220 }}
-              className="fixed right-0 top-0 bottom-0 z-50 w-full max-w-md bg-white dark:bg-secondary-800 shadow-2xl flex flex-col overflow-hidden"
-            >
+      {/* ── Order Detail Drawer — rendered via portal to escape overflow-hidden layout ── */}
+      {createPortal(
+        <AnimatePresence>
+          {showDrawer && selectedOrder && (
+            <>
+              {/* Backdrop */}
+              <motion.div
+                initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+                className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm"
+                onClick={() => setShowDrawer(false)}
+              />
+              {/* Drawer */}
+              <motion.div
+                initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }}
+                transition={{ type: 'spring', damping: 28, stiffness: 220 }}
+                className="fixed right-0 top-0 bottom-0 z-50 w-full max-w-md bg-white dark:bg-secondary-800 shadow-2xl flex flex-col overflow-hidden"
+              >
               {/* Drawer header */}
               <div className="flex items-center justify-between px-6 py-4 border-b border-secondary-200 dark:border-secondary-700 shrink-0">
                 <div>
@@ -867,60 +869,63 @@ export function OrdersPage() {
           </>
         )}
       </AnimatePresence>
+      , document.body)}
 
       {/* ── BUG V FIX: Reject Order Modal (replaces prompt()) ──── */}
-      <AnimatePresence>
-        {rejectTargetId && (
-          <motion.div
-            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4"
-            onClick={() => setRejectTargetId(null)}
-          >
+      {createPortal(
+        <AnimatePresence>
+          {rejectTargetId && (
             <motion.div
-              initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.9, opacity: 0 }}
-              onClick={e => e.stopPropagation()}
-              className="w-full max-w-md bg-white dark:bg-secondary-800 rounded-2xl p-6 shadow-2xl"
+              initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+              className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4"
+              onClick={() => setRejectTargetId(null)}
             >
-              <h3 className="text-lg font-bold text-secondary-900 dark:text-white mb-4">
-                Reject Order
-              </h3>
-              <div className="space-y-4">
-                <div>
-                  <label className="label">Rejection Reason</label>
-                  <textarea
-                    value={rejectReason}
-                    onChange={e => setRejectReason(e.target.value)}
-                    className="input min-h-[100px]"
-                    placeholder="e.g., Out of stock, Kitchen closed…"
-                    autoFocus
-                  />
+              <motion.div
+                initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.9, opacity: 0 }}
+                onClick={e => e.stopPropagation()}
+                className="w-full max-w-md bg-white dark:bg-secondary-800 rounded-2xl p-6 shadow-2xl"
+              >
+                <h3 className="text-lg font-bold text-secondary-900 dark:text-white mb-4">
+                  Reject Order
+                </h3>
+                <div className="space-y-4">
+                  <div>
+                    <label className="label">Rejection Reason</label>
+                    <textarea
+                      value={rejectReason}
+                      onChange={e => setRejectReason(e.target.value)}
+                      className="input min-h-[100px]"
+                      placeholder="e.g., Out of stock, Kitchen closed…"
+                      autoFocus
+                    />
+                  </div>
+                  <div className="flex gap-3">
+                    <button
+                      onClick={() => { setRejectTargetId(null); setRejectReason(''); }}
+                      className="btn btn-secondary flex-1"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      onClick={async () => {
+                        if (!rejectReason.trim()) return;
+                        const id = rejectTargetId;
+                        setRejectTargetId(null);
+                        setRejectReason('');
+                        await handleRejectOrder(id, rejectReason.trim());
+                      }}
+                      disabled={!rejectReason.trim()}
+                      className="btn btn-danger flex-1"
+                    >
+                      Reject Order
+                    </button>
+                  </div>
                 </div>
-                <div className="flex gap-3">
-                  <button
-                    onClick={() => { setRejectTargetId(null); setRejectReason(''); }}
-                    className="btn btn-secondary flex-1"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    onClick={async () => {
-                      if (!rejectReason.trim()) return;
-                      const id = rejectTargetId;
-                      setRejectTargetId(null);
-                      setRejectReason('');
-                      await handleRejectOrder(id, rejectReason.trim());
-                    }}
-                    disabled={!rejectReason.trim()}
-                    className="btn btn-danger flex-1"
-                  >
-                    Reject Order
-                  </button>
-                </div>
-              </div>
+              </motion.div>
             </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+          )}
+        </AnimatePresence>
+      , document.body)}
 
     </div>
   );
