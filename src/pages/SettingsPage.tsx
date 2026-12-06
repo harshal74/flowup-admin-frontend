@@ -494,24 +494,70 @@ export function SettingsPage() {
               <p className="text-xs text-secondary-400 mt-1">0 = no limit. Enter your restaurant's GPS coordinates below to enable radius enforcement.</p>
             </div>
 
-            <div>
-              <label className="label">Restaurant Latitude</label>
-              <input
-                type="number" step="any" min={-90} max={90}
-                value={(formData as any).deliveryLatitude ?? ''}
-                onChange={(e) => set('deliveryLatitude' as any, e.target.value ? Number(e.target.value) : null)}
-                className="input" placeholder="e.g. 19.0760"
-              />
-            </div>
-
-            <div>
-              <label className="label">Restaurant Longitude</label>
-              <input
-                type="number" step="any" min={-180} max={180}
-                value={(formData as any).deliveryLongitude ?? ''}
-                onChange={(e) => set('deliveryLongitude' as any, e.target.value ? Number(e.target.value) : null)}
-                className="input" placeholder="e.g. 72.8777"
-              />
+            {/* Restaurant GPS — with "Use My Location" button */}
+            <div className="md:col-span-2">
+              <div className="flex items-center justify-between mb-2">
+                <label className="label mb-0">Restaurant GPS Coordinates</label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!navigator.geolocation) {
+                      toast.error('Geolocation is not supported by your browser.');
+                      return;
+                    }
+                    navigator.geolocation.getCurrentPosition(
+                      (pos) => {
+                        set('deliveryLatitude' as any, pos.coords.latitude);
+                        set('deliveryLongitude' as any, pos.coords.longitude);
+                        toast.success(`Location detected: ${pos.coords.latitude.toFixed(5)}, ${pos.coords.longitude.toFixed(5)}`);
+                      },
+                      (err) => {
+                        if (err.code === 1) toast.error('Location permission denied. Please allow location access and try again.');
+                        else toast.error('Could not detect location. Please enter coordinates manually.');
+                      },
+                      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+                    );
+                  }}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary-500/10 text-primary-600 dark:text-primary-400 hover:bg-primary-500/20 text-xs font-medium transition-colors"
+                >
+                  <MapPin className="w-3.5 h-3.5" />
+                  Use My Location
+                </button>
+              </div>
+              <p className="text-xs text-secondary-400 mb-3">
+                Required for delivery radius enforcement. Click "Use My Location" to auto-fill, or enter manually.
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="text-xs text-secondary-500 dark:text-secondary-400 mb-1 block">Latitude</label>
+                  <div className="relative">
+                    <MapPin className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-secondary-400" />
+                    <input
+                      type="number" step="any" min={-90} max={90}
+                      value={(formData as any).deliveryLatitude ?? ''}
+                      onChange={(e) => set('deliveryLatitude' as any, e.target.value ? Number(e.target.value) : null)}
+                      className="input pl-10" placeholder="e.g. 19.0760"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="text-xs text-secondary-500 dark:text-secondary-400 mb-1 block">Longitude</label>
+                  <div className="relative">
+                    <MapPin className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-secondary-400" />
+                    <input
+                      type="number" step="any" min={-180} max={180}
+                      value={(formData as any).deliveryLongitude ?? ''}
+                      onChange={(e) => set('deliveryLongitude' as any, e.target.value ? Number(e.target.value) : null)}
+                      className="input pl-10" placeholder="e.g. 72.8777"
+                    />
+                  </div>
+                </div>
+              </div>
+              {(formData as any).deliveryLatitude && (formData as any).deliveryLongitude && (
+                <p className="text-xs text-success-600 dark:text-success-400 mt-2 flex items-center gap-1">
+                  <span>✓</span> Location set: {Number((formData as any).deliveryLatitude).toFixed(5)}, {Number((formData as any).deliveryLongitude).toFixed(5)}
+                </p>
+              )}
             </div>
 
           </div>
