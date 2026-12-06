@@ -115,7 +115,7 @@ export function Sidebar({
           lg:static
           inset-y-0
           left-0
-          z-50
+          z-40
           w-72
           lg:w-64
           bg-white
