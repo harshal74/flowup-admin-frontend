@@ -241,16 +241,13 @@ export function OrdersPage() {
     const Icon      = cfg.icon;
 
     return (
-      <motion.div
-        initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
+      <div
         className={`card p-4 cursor-pointer transition-all hover:shadow-md hover:-translate-y-0.5 border ${
           isPending
             ? 'border-amber-400 dark:border-amber-600 shadow-amber-100 dark:shadow-none'
             : 'border-transparent'
         }`}
         onClick={() => { setSelectedOrder(order); setShowDrawer(true); }}
-        onTap={() => { setSelectedOrder(order); setShowDrawer(true); }}
       >
         {/* Header */}
         <div className="flex items-start justify-between gap-2 mb-2">
@@ -324,7 +321,7 @@ export function OrdersPage() {
             </span>
           )}
         </div>
-      </motion.div>
+      </div>
     );
   };
 
