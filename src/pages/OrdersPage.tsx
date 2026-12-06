@@ -31,6 +31,119 @@ const ACTIVE_STATUSES: OrderStatus[]   = ['PENDING', 'ACCEPTED', 'PREPARING', 'R
 // Closed columns (done/terminal)
 const TERMINAL_STATUSES: OrderStatus[] = ['COMPLETED', 'REJECTED', 'CANCELLED'];
 
+// Pure helper — no component state dependency, safe outside component
+function getTimeAgo(date: string): string {
+  const min = Math.floor((Date.now() - new Date(date).getTime()) / 60000);
+  if (min < 1)  return 'Just now';
+  if (min < 60) return `${min}m ago`;
+  const h = Math.floor(min / 60);
+  if (h  < 24)  return `${h}h ago`;
+  return `${Math.floor(h / 24)}d ago`;
+}
+
+// ── OrderCard props interface ────────────────────────────────────
+interface OrderCardProps {
+  order: Order;
+  statusUpdating: string | null;
+  onSelect: (order: Order) => void;
+  onRejectTarget: (id: string) => void;
+  onStatusUpdate: (id: string, status: OrderStatus) => void;
+}
+
+// ── OrderCard — defined OUTSIDE OrdersPage so its component identity
+// is stable across parent renders. Defined inside caused React to
+// unmount/remount every card on every parent state change, which
+// prevented click → state update from committing before the next render.
+function OrderCard({ order, statusUpdating, onSelect, onRejectTarget, onStatusUpdate }: OrderCardProps) {
+  const cfg       = statusConfig[order.status];
+  const isPending = order.status === 'PENDING';
+  const isActive  = ACTIVE_STATUSES.includes(order.status);
+  const Icon      = cfg.icon;
+
+  return (
+    <div
+      className={`card p-4 cursor-pointer transition-all hover:shadow-md hover:-translate-y-0.5 border ${
+        isPending
+          ? 'border-amber-400 dark:border-amber-600 shadow-amber-100 dark:shadow-none'
+          : 'border-transparent'
+      }`}
+      onClick={() => onSelect(order)}
+    >
+      {/* Header */}
+      <div className="flex items-start justify-between gap-2 mb-2">
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5">
+            <span className="font-bold text-sm text-secondary-900 dark:text-white truncate">#{order.orderNumber}</span>
+            {isPending && <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse shrink-0" />}
+          </div>
+          <p className="text-xs text-secondary-500 truncate mt-0.5">{order.customerId?.name || 'Guest'}</p>
+        </div>
+        <div className={`flex items-center gap-1 px-2 py-1 rounded-lg shrink-0 ${cfg.bgColor}`}>
+          <Icon className={`w-3.5 h-3.5 ${cfg.color}`} />
+          <span className={`text-xs font-medium ${cfg.color}`}>{cfg.label}</span>
+        </div>
+      </div>
+
+      {/* Badges */}
+      <div className="flex flex-wrap gap-1.5 mb-2">
+        <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${
+          order.orderType === 'DINE_IN'
+            ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300'
+            : order.orderType === 'TAKE_AWAY'
+            ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300'
+            : 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300'
+        }`}>
+          {order.orderType === 'DINE_IN' ? 'Dine In' : order.orderType === 'TAKE_AWAY' ? 'Take Away' : 'Delivery'}
+        </span>
+        {order.tableNumber && (
+          <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-teal-100 text-teal-700 dark:bg-teal-900/30 dark:text-teal-300">
+            T-{order.tableNumber}
+          </span>
+        )}
+        <span className="text-xs px-2 py-0.5 rounded-full bg-secondary-100 dark:bg-secondary-700 text-secondary-500">
+          {getTimeAgo(order.createdAt)}
+        </span>
+      </div>
+
+      {/* Items preview */}
+      {order.items && order.items.length > 0 && (
+        <p className="text-xs text-secondary-500 dark:text-secondary-400 mb-2 truncate">
+          {order.items.slice(0, 2).map((item) => `${item.quantity}× ${item.name}`).join(', ')}
+          {order.items.length > 2 && ` +${order.items.length - 2} more`}
+        </p>
+      )}
+
+      {/* Footer */}
+      <div className="flex items-center justify-between pt-2 border-t border-secondary-100 dark:border-secondary-700">
+        <span className="font-bold text-secondary-900 dark:text-white">₹{order.totalAmount.toFixed(2)}</span>
+        {isPending && (
+          <div className="flex gap-1.5" onClick={(e) => e.stopPropagation()}>
+            <button
+              onClick={() => onStatusUpdate(order._id, 'ACCEPTED')}
+              disabled={statusUpdating === order._id}
+              className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-green-500 hover:bg-green-600 text-white text-xs font-medium transition-colors disabled:opacity-50"
+            >
+              <Check className="w-3.5 h-3.5" /> Accept
+            </button>
+            <button
+              onClick={() => onRejectTarget(order._id)}
+              disabled={statusUpdating === order._id}
+              className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-red-500 hover:bg-red-600 text-white text-xs font-medium transition-colors disabled:opacity-50"
+            >
+              <X className="w-3.5 h-3.5" /> Reject
+            </button>
+          </div>
+        )}
+        {isActive && !isPending && (
+          <span className="text-xs text-secondary-400 flex items-center gap-1">
+            <Eye className="w-3.5 h-3.5" /> tap to manage
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function OrdersPage() {
   const [orders, setOrders]               = useState<Order[]>([]);
   const [isLoading, setIsLoading]         = useState(true);
@@ -201,22 +314,12 @@ export function OrdersPage() {
     }
   };
 
-  const getTimeAgo = (date: string) => {
-    const min = Math.floor((Date.now() - new Date(date).getTime()) / 60000);
-    if (min < 1)  return 'Just now';
-    if (min < 60) return `${min}m ago`;
-    const h = Math.floor(min / 60);
-    if (h  < 24)  return `${h}h ago`;
-    return `${Math.floor(h / 24)}d ago`;
-  };
-
   const filteredOrders = orders.filter((o) => {
     const q = searchQuery.toLowerCase().trim();
     const matchSearch = !q ||
       o.orderNumber.toLowerCase().includes(q) ||
       (o.customerId?.name?.toLowerCase() || '').includes(q) ||
       (o.customerId?.mobile || '').includes(q) ||
-      // Table number: match "3", "T3", "T-3", "table 3" etc.
       (o.tableNumber != null && (
         String(o.tableNumber).includes(q) ||
         `t${o.tableNumber}`.includes(q.replace(/[\s-]/g, '')) ||
@@ -234,97 +337,16 @@ export function OrdersPage() {
     ? ACTIVE_STATUSES
     : ORDER_STATUSES;
 
-  // ── Order Card ─────────────────────────────────────────────────
-  const OrderCard = ({ order }: { order: Order }) => {
-    const cfg       = statusConfig[order.status];
-    const isPending = order.status === 'PENDING';
-    const isActive  = ACTIVE_STATUSES.includes(order.status);
-    const Icon      = cfg.icon;
+  // ── Callbacks passed to OrderCard (stable references via useCallback) ──
+  const handleSelectOrder = useCallback((order: Order) => {
+    setSelectedOrder(order);
+    setShowDrawer(true);
+  }, []);
 
-    return (
-      <div
-        className={`card p-4 cursor-pointer transition-all hover:shadow-md hover:-translate-y-0.5 border ${
-          isPending
-            ? 'border-amber-400 dark:border-amber-600 shadow-amber-100 dark:shadow-none'
-            : 'border-transparent'
-        }`}
-        onClick={() => { console.log('[DEBUG] card clicked', order._id); setSelectedOrder(order); setShowDrawer(true); }}
-      >
-        {/* Header */}
-        <div className="flex items-start justify-between gap-2 mb-2">
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
-              <span className="font-bold text-sm text-secondary-900 dark:text-white truncate">#{order.orderNumber}</span>
-              {isPending && <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse shrink-0" />}
-            </div>
-            <p className="text-xs text-secondary-500 truncate mt-0.5">{order.customerId?.name || 'Guest'}</p>
-          </div>
-          <div className={`flex items-center gap-1 px-2 py-1 rounded-lg shrink-0 ${cfg.bgColor}`}>
-            <Icon className={`w-3.5 h-3.5 ${cfg.color}`} />
-            <span className={`text-xs font-medium ${cfg.color}`}>{cfg.label}</span>
-          </div>
-        </div>
-
-        {/* Badges */}
-        <div className="flex flex-wrap gap-1.5 mb-2">
-          <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${
-            order.orderType === 'DINE_IN'
-              ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300'
-              : order.orderType === 'TAKE_AWAY'
-              ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300'
-              : 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300'
-          }`}>
-            {order.orderType === 'DINE_IN' ? 'Dine In' : order.orderType === 'TAKE_AWAY' ? 'Take Away' : 'Delivery'}
-          </span>
-          {order.tableNumber && (
-            <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-teal-100 text-teal-700 dark:bg-teal-900/30 dark:text-teal-300">
-              T-{order.tableNumber}
-            </span>
-          )}
-          <span className="text-xs px-2 py-0.5 rounded-full bg-secondary-100 dark:bg-secondary-700 text-secondary-500">
-            {getTimeAgo(order.createdAt)}
-          </span>
-        </div>
-
-        {/* Items preview */}
-        {order.items && order.items.length > 0 && (
-          <p className="text-xs text-secondary-500 dark:text-secondary-400 mb-2 truncate">
-            {order.items.slice(0, 2).map((item, i) => `${item.quantity}× ${item.name}`).join(', ')}
-            {order.items.length > 2 && ` +${order.items.length - 2} more`}
-          </p>
-        )}
-
-        {/* Footer */}
-        <div className="flex items-center justify-between pt-2 border-t border-secondary-100 dark:border-secondary-700">
-          <span className="font-bold text-secondary-900 dark:text-white">₹{order.totalAmount.toFixed(2)}</span>
-          {isPending && (
-            <div className="flex gap-1.5" onClick={(e) => e.stopPropagation()}>
-              <button
-                onClick={() => handleStatusUpdate(order._id, 'ACCEPTED')}
-                disabled={statusUpdating === order._id}
-                className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-green-500 hover:bg-green-600 text-white text-xs font-medium transition-colors disabled:opacity-50"
-              >
-                <Check className="w-3.5 h-3.5" /> Accept
-              </button>
-              {/* BUG V FIX: replace prompt() with inline state-driven modal */}
-              <button
-                onClick={() => { setRejectTargetId(order._id); setRejectReason(''); }}
-                disabled={statusUpdating === order._id}
-                className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-red-500 hover:bg-red-600 text-white text-xs font-medium transition-colors disabled:opacity-50"
-              >
-                <X className="w-3.5 h-3.5" /> Reject
-              </button>
-            </div>
-          )}
-          {isActive && !isPending && (
-            <span className="text-xs text-secondary-400 flex items-center gap-1">
-              <Eye className="w-3.5 h-3.5" /> tap to manage
-            </span>
-          )}
-        </div>
-      </div>
-    );
-  };
+  const handleRejectTarget = useCallback((id: string) => {
+    setRejectTargetId(id);
+    setRejectReason('');
+  }, []);
 
   // ── Loading skeleton ───────────────────────────────────────────
   if (isLoading) return (
@@ -518,7 +540,16 @@ export function OrdersPage() {
                         <p className="text-xs text-secondary-400">No {cfg.label.toLowerCase()} orders</p>
                       </div>
                     ) : (
-                      colOrders.map((order) => <OrderCard key={order._id} order={order} />)
+                      colOrders.map((order) => (
+                        <OrderCard
+                          key={order._id}
+                          order={order}
+                          statusUpdating={statusUpdating}
+                          onSelect={handleSelectOrder}
+                          onRejectTarget={handleRejectTarget}
+                          onStatusUpdate={handleStatusUpdate}
+                        />
+                      ))
                     )}
                   </div>
                 </div>
