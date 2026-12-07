@@ -20,6 +20,11 @@ interface RestaurantContextType {
     error?: string;
   }>;
 
+  /** Partial update — saves only the supplied fields, does NOT refetch or reset form state. */
+  updateSettingsPartial: (
+    data: Record<string, unknown>
+  ) => Promise<{ success: boolean; error?: string }>;
+
   toggleOpen: () => Promise<void>;
   toggleFeedback: () => Promise<void>;
   toggleWhatsapp: () => Promise<void>;
@@ -109,6 +114,25 @@ export function RestaurantProvider({
       }
     };
 
+  /**
+   * Partial settings update — sends only the supplied fields to PUT /settings.
+   * Does NOT call fetchRestaurant() so the Settings page form state is preserved.
+   * Use this for autosave. Use updateRestaurant() when a full reload is needed.
+   */
+  const updateSettingsPartial = async (
+    data: Record<string, unknown>
+  ): Promise<{ success: boolean; error?: string }> => {
+    try {
+      await API.put("/settings", data);
+      return { success: true };
+    } catch (error: any) {
+      return {
+        success: false,
+        error: error?.response?.data?.message || "Failed to save settings",
+      };
+    }
+  };
+
   const toggleOpen = async () => {
     try {
       if (restaurant?.shopOpen) {
@@ -160,6 +184,7 @@ export function RestaurantProvider({
         restaurant,
         isLoading,
         updateRestaurant,
+        updateSettingsPartial,
         toggleOpen,
         toggleFeedback,
         toggleWhatsapp,

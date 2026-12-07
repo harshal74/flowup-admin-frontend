@@ -1,9 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { motion } from 'framer-motion';
 import {
   Save, Store, Phone, Mail, MapPin, MessageCircle, Star,
   ToggleLeft, ToggleRight, Loader2, Camera, Clock,
   IndianRupee, Timer, ShoppingCart, Table2, AlertTriangle, Truck,
+  CheckCircle2, AlertCircle, RefreshCw,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useRestaurant } from '../context/RestaurantContext';
@@ -11,8 +12,57 @@ import API from '../lib/api';
 import MetaWhatsAppSection from '../components/settings/MetaWhatsAppSection';
 import { buildCustomerUrl, WAITER_APP_URL } from '../lib/customerUrl';
 
+// ── Fields included in autosave (Group A) ────────────────────────
+// totalTables is intentionally excluded — it has 409 conflict detection
+// that requires explicit user acknowledgment.
+const AUTOSAVE_FIELDS = [
+  'restaurantName','restaurantDescription','restaurantLogo',
+  'whatsappNumber','contactNumber','email','address',
+  'deliveryCharge','minimumOrderAmount','averagePreparationTime',
+  'openingTime','closingTime','autoHoursEnabled',
+  'currency','countryCode','upiId','deliveryPaymentMode',
+  'deliveryRadiusKm','deliveryLatitude','deliveryLongitude',
+  'gstEnabled','sgstRate','cgstRate',
+] as const;
+
+type AutosaveField = typeof AUTOSAVE_FIELDS[number];
+
+// ── Debounce timings by field type ──────────────────────────────
+function debounceFor(key: string): number {
+  if (key === 'currency' || key === 'countryCode' || key === 'deliveryPaymentMode') return 500;
+  if (key === 'autoHoursEnabled' || key === 'gstEnabled') return 300;
+  return 1500;
+}
+
+// ── Reliable equality for all supported field types ─────────────
+function valuesEqual(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (a === null && b === null) return true;
+  if (a === null || b === null) return false;
+  if (typeof a === 'number' && typeof b === 'number') return a === b;
+  if (typeof a === 'boolean' && typeof b === 'boolean') return a === b;
+  return String(a) === String(b);
+}
+
+// ── Build partial payload: only fields that differ from saved snapshot ──
+function buildDiff(
+  current: Record<string, unknown>,
+  saved: Record<string, unknown>
+): Record<string, unknown> {
+  const diff: Record<string, unknown> = {};
+  for (const key of AUTOSAVE_FIELDS) {
+    if (!valuesEqual(current[key], saved[key])) {
+      // Preserve explicit null for lat/lng when cleared
+      diff[key] = current[key] ?? null;
+    }
+  }
+  return diff;
+}
+
+type AutosaveStatus = 'idle' | 'pending' | 'saving' | 'saved' | 'error';
+
 export function SettingsPage() {
-  const { restaurant, isLoading, updateRestaurant, toggleOpen, toggleFeedback, toggleWhatsapp, toggleOnlineDelivery, refreshRestaurant } = useRestaurant();
+  const { restaurant, isLoading, updateSettingsPartial, toggleOpen, toggleFeedback, toggleWhatsapp, toggleOnlineDelivery, refreshRestaurant } = useRestaurant();
 
   const [formData, setFormData] = useState({
     restaurantName: '',
@@ -37,11 +87,29 @@ export function SettingsPage() {
     cgstRate: 0,
   });
 
-  const [isSaving,         setIsSaving]         = useState(false);
   const [tableError,       setTableError]        = useState('');
   const [tableWarning,     setTableWarning]      = useState('');
   const [isSavingTables,   setIsSavingTables]    = useState(false);
 
+  // ── Autosave state ───────────────────────────────────────────
+  const [autosaveStatus, setAutosaveStatus] = useState<AutosaveStatus>('idle');
+  // Last successfully persisted snapshot of Group A fields
+  const savedDataRef   = useRef<Record<string, unknown>>({});
+  // Whether the initial snapshot has been established (prevents premature saves)
+  const initializedRef = useRef(false);
+  // Debounce timer
+  const debounceTimer  = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Request-serialization: tracks whether a save is in flight
+  const savingRef      = useRef(false);
+  // Stores the latest formData at the time the pending save should run
+  const pendingSaveRef = useRef<Record<string, unknown> | null>(null);
+  // Saved-indicator auto-clear timer
+  const savedClearTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Mounted guard
+  const mountedRef = useRef(true);
+  useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
+
+  // ── Establish initial snapshot from server data ───────────────
   useEffect(() => {
     if (restaurant) {
       setFormData({
@@ -68,11 +136,150 @@ export function SettingsPage() {
       });
       setTableError('');
       setTableWarning('');
+
+      // Establish saved snapshot — ONLY on first load, not on every restaurant context update.
+      // This prevents context updates (e.g. from Quick Toggles) from wiping unsaved edits.
+      if (!initializedRef.current) {
+        const snapshot: Record<string, unknown> = {
+          restaurantName:         restaurant.restaurantName         || '',
+          restaurantDescription:  restaurant.restaurantDescription  || '',
+          restaurantLogo:         restaurant.restaurantLogo         || '',
+          whatsappNumber:         restaurant.whatsappNumber         || '',
+          contactNumber:          restaurant.contactNumber          || '',
+          email:                  restaurant.email                  || '',
+          address:                restaurant.address                || '',
+          deliveryCharge:         restaurant.deliveryCharge         ?? 0,
+          minimumOrderAmount:     restaurant.minimumOrderAmount     ?? 0,
+          averagePreparationTime: restaurant.averagePreparationTime ?? 20,
+          openingTime:            restaurant.openingTime            || '09:00',
+          closingTime:            restaurant.closingTime            || '23:00',
+          autoHoursEnabled:       (restaurant as any).autoHoursEnabled ?? false,
+          currency:               restaurant.currency               || 'INR',
+          countryCode:            ((restaurant as any).countryCode || 'IN').toUpperCase(),
+          upiId:                  restaurant.upiId                  || '',
+          deliveryPaymentMode:    (restaurant as any).deliveryPaymentMode || 'COD',
+          deliveryRadiusKm:       (restaurant as any).deliveryRadiusKm ?? 0,
+          deliveryLatitude:       (restaurant as any).deliveryLatitude ?? null,
+          deliveryLongitude:      (restaurant as any).deliveryLongitude ?? null,
+          gstEnabled:             (restaurant as any).gstEnabled          ?? false,
+          sgstRate:               Number((restaurant as any).sgstRate)     || 0,
+          cgstRate:               Number((restaurant as any).cgstRate)     || 0,
+        };
+        savedDataRef.current = snapshot;
+        initializedRef.current = true;
+        setAutosaveStatus('idle');
+      }
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [restaurant]);
 
   const set = (key: string, value: any) =>
     setFormData((prev) => ({ ...prev, [key]: value }));
+
+  // ── Core save executor (serialized) ─────────────────────────
+  // Runs immediately: takes a snapshot, sends it, updates savedDataRef.
+  // If another change arrived while saving, recursively processes it.
+  const executeSave = useCallback(async (snapshot: Record<string, unknown>) => {
+    if (!mountedRef.current) return;
+    const diff = buildDiff(snapshot, savedDataRef.current);
+    if (Object.keys(diff).length === 0) {
+      savingRef.current = false;
+      if (mountedRef.current) setAutosaveStatus('idle');
+      return;
+    }
+
+    if (mountedRef.current) setAutosaveStatus('saving');
+    const result = await updateSettingsPartial(diff);
+
+    if (!mountedRef.current) return;
+
+    if (result.success) {
+      // Advance saved snapshot only for fields we just sent
+      savedDataRef.current = { ...savedDataRef.current, ...diff };
+
+      // Check if more changes accumulated while saving
+      const latestPending = pendingSaveRef.current;
+      pendingSaveRef.current = null;
+
+      const remaining = latestPending ? buildDiff(latestPending, savedDataRef.current) : {};
+      if (latestPending && Object.keys(remaining).length > 0) {
+        // More unsaved changes — process immediately
+        await executeSave(latestPending);
+      } else {
+        savingRef.current = false;
+        setAutosaveStatus('saved');
+        if (savedClearTimer.current) clearTimeout(savedClearTimer.current);
+        savedClearTimer.current = setTimeout(() => {
+          if (mountedRef.current) setAutosaveStatus('idle');
+        }, 2000);
+      }
+    } else {
+      savingRef.current = false;
+      setAutosaveStatus('error');
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [updateSettingsPartial]);
+
+  // ── Autosave trigger — fires when formData changes ───────────
+  useEffect(() => {
+    // Guard: do not save during initial loading or before snapshot is established
+    if (!initializedRef.current || isLoading) return;
+
+    const current = formData as unknown as Record<string, unknown>;
+    const diff = buildDiff(current, savedDataRef.current);
+    if (Object.keys(diff).length === 0) return; // nothing changed
+
+    // Determine the longest debounce needed for all changed fields
+    const delay = Math.max(...Object.keys(diff).map(debounceFor));
+
+    setAutosaveStatus('pending');
+
+    if (debounceTimer.current) clearTimeout(debounceTimer.current);
+    debounceTimer.current = setTimeout(() => {
+      const snapshot = { ...(formData as unknown as Record<string, unknown>) };
+      if (savingRef.current) {
+        // A save is already running — record the latest state for processing after
+        pendingSaveRef.current = snapshot;
+      } else {
+        savingRef.current = true;
+        executeSave(snapshot);
+      }
+    }, delay);
+
+    return () => {
+      if (debounceTimer.current) clearTimeout(debounceTimer.current);
+    };
+  // formData is the only real dependency; others are stable refs/callbacks
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [formData]);
+
+  // ── Cleanup on unmount ───────────────────────────────────────
+  useEffect(() => {
+    return () => {
+      if (debounceTimer.current)   clearTimeout(debounceTimer.current);
+      if (savedClearTimer.current) clearTimeout(savedClearTimer.current);
+    };
+  }, []);
+
+  // ── Save Now (manual fallback) ────────────────────────────────
+  const handleSaveNow = useCallback(async () => {
+    if (debounceTimer.current) {
+      clearTimeout(debounceTimer.current);
+      debounceTimer.current = null;
+    }
+    const snapshot = { ...(formData as unknown as Record<string, unknown>) };
+    if (savingRef.current) {
+      pendingSaveRef.current = snapshot;
+      return;
+    }
+    savingRef.current = true;
+    await executeSave(snapshot);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [formData, executeSave]);
+
+  // Derived: are there unsaved changes?
+  const isDirty = initializedRef.current &&
+    Object.keys(buildDiff(formData as unknown as Record<string, unknown>, savedDataRef.current)).length > 0;
 
   // ── Validate totalTables client-side ────────────────────────
   const validateTables = (val: number): string => {
@@ -113,15 +320,6 @@ export function SettingsPage() {
     } finally {
       setIsSavingTables(false);
     }
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setIsSaving(true);
-    const result = await updateRestaurant(formData);
-    if (result.success) toast.success('Settings saved successfully');
-    else toast.error(result.error || 'Failed to save settings');
-    setIsSaving(false);
   };
 
   const handleToggleRestaurant = async () => {
@@ -182,10 +380,54 @@ export function SettingsPage() {
 
   return (
     <div className="space-y-6 max-w-4xl">
-      <div>
-        <h1 className="text-2xl font-bold text-secondary-900 dark:text-white">Settings</h1>
-        <p className="text-secondary-500 dark:text-secondary-400">Manage your restaurant settings</p>
-      </div>
+      {/* Page header + autosave status indicator */}
+      <div className="flex items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-secondary-900 dark:text-white">Settings</h1>
+          <p className="text-secondary-500 dark:text-secondary-400">Manage your restaurant settings</p>
+        </div>
+        {/* Status indicator — subtle, non-blocking */}
+        <div className="flex items-center gap-2 shrink-0">
+          {autosaveStatus === 'pending' && (
+            <span className="flex items-center gap-1.5 text-xs text-secondary-400 dark:text-secondary-500">
+              <span className="w-2 h-2 rounded-full bg-secondary-300 dark:bg-secondary-600 animate-pulse" />
+              Unsaved changes
+            </span>
+          )}
+          {autosaveStatus === 'saving' && (
+            <span className="flex items-center gap-1.5 text-xs text-secondary-500 dark:text-secondary-400">
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              Saving…
+            </span>
+          )}
+          {autosaveStatus === 'saved' && (
+            <span className="flex items-center gap-1.5 text-xs text-success-600 dark:text-success-400">
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              Saved
+            </span>
+          )}
+          {autosaveStatus === 'error' && (
+            <button
+              onClick={handleSaveNow}
+              className="flex items-center gap-1.5 text-xs text-danger-600 dark:text-danger-400 hover:underline"
+            >
+              <AlertCircle className="w-3.5 h-3.5" />
+              Save failed — Retry
+            </button>
+          )}
+          {/* Save Now button — shown when dirty or error */}
+          {(isDirty || autosaveStatus === 'error') && autosaveStatus !== 'saving' && (
+            <button
+              onClick={handleSaveNow}
+              disabled={autosaveStatus === 'saving'}
+              className="btn btn-primary text-xs py-1.5 px-3 disabled:opacity-50"
+            >
+              <Save className="w-3.5 h-3.5" />
+              Save Now
+            </button>
+          )}
+        </div>
+      </div>      </div>
 
       {/* ── Quick Toggles ── */}
       <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="card p-6">
@@ -254,7 +496,7 @@ export function SettingsPage() {
         </div>
       </motion.div>
 
-      <form onSubmit={handleSubmit} className="space-y-6">
+      <div className="space-y-6">
         {/* ── Restaurant Information ── */}
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }} className="card p-6">
           <h2 className="text-lg font-semibold text-secondary-900 dark:text-white mb-6">Restaurant Information</h2>
@@ -655,16 +897,7 @@ export function SettingsPage() {
           )}
         </motion.div>
 
-        {/* ── Save ── */}
-        <div className="flex justify-end pb-4">
-          <button type="submit" disabled={isSaving} className="btn btn-primary px-8">
-            {isSaving
-              ? <><Loader2 className="w-5 h-5 animate-spin" />Saving…</>
-              : <><Save className="w-5 h-5" />Save Changes</>
-            }
-          </button>
-        </div>
-      </form>
+      </div>
 
       {/* ── Table Management (separate save — own validation) ── */}
       <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }} className="card p-6 max-w-4xl">
