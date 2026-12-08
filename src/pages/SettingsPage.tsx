@@ -204,12 +204,14 @@ export function SettingsPage() {
       // Advance saved snapshot only for fields we just sent
       savedDataRef.current = { ...savedDataRef.current, ...diff };
 
-      // If autoHoursEnabled was just saved, do a background shopOpen refresh
-      // so the sidebar and Quick Controls show the correct open/closed state.
-      // skipFormResetRef prevents the form from being reset by this refresh.
+      // If autoHoursEnabled was just saved, wait 3s then fetch fresh restaurant
+      // data so the sidebar shows the real shopOpen status (cron may have changed it).
+      // skipFormResetRef prevents the form fields from being overwritten.
       if ('autoHoursEnabled' in diff) {
         skipFormResetRef.current = true;
-        setTimeout(() => refreshRestaurant().catch(() => { skipFormResetRef.current = false; }), 500);
+        setTimeout(() => {
+          refreshRestaurant().catch(() => { skipFormResetRef.current = false; });
+        }, 3000);
       }
 
       // Check if more changes accumulated while saving
