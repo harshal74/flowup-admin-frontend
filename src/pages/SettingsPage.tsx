@@ -108,10 +108,17 @@ export function SettingsPage() {
   // Mounted guard
   const mountedRef = useRef(true);
   useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
+  // Skip form reset when refreshRestaurant is called for a shopOpen-only sync
+  const skipFormResetRef = useRef(false);
 
   // ── Establish initial snapshot from server data ───────────────
   useEffect(() => {
     if (restaurant) {
+      // Skip form reset if this was a background shopOpen-only refresh
+      if (skipFormResetRef.current) {
+        skipFormResetRef.current = false;
+        return;
+      }
       setFormData({
         restaurantName:         restaurant.restaurantName         || '',
         restaurantDescription:  restaurant.restaurantDescription  || '',
@@ -196,6 +203,14 @@ export function SettingsPage() {
     if (result.success) {
       // Advance saved snapshot only for fields we just sent
       savedDataRef.current = { ...savedDataRef.current, ...diff };
+
+      // If autoHoursEnabled was just saved, do a background shopOpen refresh
+      // so the sidebar and Quick Controls show the correct open/closed state.
+      // skipFormResetRef prevents the form from being reset by this refresh.
+      if ('autoHoursEnabled' in diff) {
+        skipFormResetRef.current = true;
+        setTimeout(() => refreshRestaurant().catch(() => { skipFormResetRef.current = false; }), 500);
+      }
 
       // Check if more changes accumulated while saving
       const latestPending = pendingSaveRef.current;
