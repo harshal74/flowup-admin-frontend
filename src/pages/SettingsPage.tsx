@@ -64,7 +64,7 @@ type AutosaveStatus = 'idle' | 'pending' | 'saving' | 'saved' | 'error';
 export function SettingsPage() {
   const { restaurant, isLoading, updateSettingsPartial, toggleOpen, toggleFeedback, toggleWhatsapp, toggleOnlineDelivery, refreshRestaurant } = useRestaurant();
 
-  const [formData, setFormData] = useState({
+  const [formData, setFormData] = useState<any>({
     restaurantName: '',
     restaurantDescription: '',
     restaurantLogo: '',
@@ -77,6 +77,7 @@ export function SettingsPage() {
     averagePreparationTime: 20,
     openingTime: '09:00',
     closingTime: '23:00',
+    autoHoursEnabled: false,
     currency: 'INR',
     countryCode: 'IN',
     upiId: '',
@@ -125,6 +126,7 @@ export function SettingsPage() {
         averagePreparationTime: restaurant.averagePreparationTime ?? 20,
         openingTime:            restaurant.openingTime            || '09:00',
         closingTime:            restaurant.closingTime            || '23:00',
+        autoHoursEnabled:       (restaurant as any).autoHoursEnabled ?? false,
         currency:               restaurant.currency               || 'INR',
         countryCode:            ((restaurant as any).countryCode || 'IN').toUpperCase(),
         upiId:                  restaurant.upiId                  || '',
@@ -133,7 +135,7 @@ export function SettingsPage() {
         gstEnabled:             (restaurant as any).gstEnabled          ?? false,
         sgstRate:               Number((restaurant as any).sgstRate)     || 0,
         cgstRate:               Number((restaurant as any).cgstRate)     || 0,
-      });
+      } as any);
       setTableError('');
       setTableWarning('');
 
