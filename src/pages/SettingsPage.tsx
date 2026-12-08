@@ -170,6 +170,13 @@ export function SettingsPage() {
         savedDataRef.current = snapshot;
         initializedRef.current = true;
         setAutosaveStatus('idle');
+      } else {
+        // After first load, only sync autoHoursEnabled in savedDataRef so autosave
+        // does not detect a false diff when the server resets it via manual toggleOpen.
+        savedDataRef.current = {
+          ...savedDataRef.current,
+          autoHoursEnabled: (restaurant as any).autoHoursEnabled ?? false,
+        };
       }
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
