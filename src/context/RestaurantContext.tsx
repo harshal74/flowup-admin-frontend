@@ -85,6 +85,29 @@ export function RestaurantProvider({
     fetchRestaurant();
   }, [fetchRestaurant]);
 
+  // ── Auto-hours polling ────────────────────────────────────────
+  // When autoHoursEnabled is ON, the backend cron flips shopOpen every ~60s.
+  // Poll every 65 seconds so the sidebar and Quick Controls reflect the
+  // cron's changes without requiring a manual page refresh.
+  // Uses a lightweight shopOpen-only fetch to avoid resetting Settings form state.
+  useEffect(() => {
+    if (!(restaurant as any)?.autoHoursEnabled) return;
+
+    const poll = setInterval(async () => {
+      try {
+        const res = await API.get("/settings");
+        const data = res.data.data;
+        // Only update shopOpen — do not replace the whole restaurant object
+        // so the Settings page autosave is not disrupted.
+        setRestaurant(prev =>
+          prev ? { ...prev, shopOpen: data.shopOpen } : prev
+        );
+      } catch { /* silent — polling failure must not disrupt UI */ }
+    }, 65000);
+
+    return () => clearInterval(poll);
+  }, [(restaurant as any)?.autoHoursEnabled]);
+
   const updateRestaurant =
     async (
       data: Partial<Restaurant>
