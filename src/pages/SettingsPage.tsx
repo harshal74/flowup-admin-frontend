@@ -108,17 +108,10 @@ export function SettingsPage() {
   // Mounted guard
   const mountedRef = useRef(true);
   useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
-  // Skip form reset when refreshRestaurant is called for a shopOpen-only sync
-  const skipFormResetRef = useRef(false);
 
   // ── Establish initial snapshot from server data ───────────────
   useEffect(() => {
     if (restaurant) {
-      // Skip form reset if this was a background shopOpen-only refresh
-      if (skipFormResetRef.current) {
-        skipFormResetRef.current = false;
-        return;
-      }
       setFormData({
         restaurantName:         restaurant.restaurantName         || '',
         restaurantDescription:  restaurant.restaurantDescription  || '',
@@ -203,16 +196,6 @@ export function SettingsPage() {
     if (result.success) {
       // Advance saved snapshot only for fields we just sent
       savedDataRef.current = { ...savedDataRef.current, ...diff };
-
-      // If autoHoursEnabled was just saved, wait 3s then fetch fresh restaurant
-      // data so the sidebar shows the real shopOpen status (cron may have changed it).
-      // skipFormResetRef prevents the form fields from being overwritten.
-      if ('autoHoursEnabled' in diff) {
-        skipFormResetRef.current = true;
-        setTimeout(() => {
-          refreshRestaurant().catch(() => { skipFormResetRef.current = false; });
-        }, 3000);
-      }
 
       // Check if more changes accumulated while saving
       const latestPending = pendingSaveRef.current;
@@ -342,15 +325,7 @@ export function SettingsPage() {
   const handleToggleRestaurant = async () => {
     const wasOpen = restaurant?.shopOpen;
     await toggleOpen();
-    // If admin manually closes, autoHoursEnabled is now also disabled on the backend.
-    // Sync the form so the toggle reflects this immediately without a page reload.
-    if (wasOpen) {
-      set('autoHoursEnabled' as any, false);
-      savedDataRef.current = { ...savedDataRef.current, autoHoursEnabled: false };
-      toast.success('Restaurant closed. Auto Open/Close disabled — you are now in manual control.');
-    } else {
-      toast.success('Restaurant opened');
-    }
+    toast.success(wasOpen ? 'Restaurant closed' : 'Restaurant opened');
   };
 
   const handleToggleFeedback = async () => {
