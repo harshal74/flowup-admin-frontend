@@ -87,16 +87,20 @@ export function RestaurantProvider({
   }, [fetchRestaurant]);
 
   // ── Auto-hours polling ────────────────────────────────────────
-  // When autoHoursEnabled is ON, the backend cron flips shopOpen every ~60s.
-  // Check every 10 seconds. If autoHoursEnabled is currently OFF, the interval
-  // runs but does nothing — cheap and avoids interval restart issues.
+  // Polls GET /settings every 10 seconds and updates shopOpen in the context
+  // when its value changes. This keeps the sidebar and Quick Controls in sync
+  // with the backend cron (which flips shopOpen based on opening/closing times).
+  //
+  // The guard on autoHoursEnabled was intentionally removed: updateSettingsPartial()
+  // saves autoHoursEnabled to the DB without updating the context restaurant object,
+  // so restaurantRef.current.autoHoursEnabled would be stale and the poll would
+  // never fire after the admin enables auto-hours via the Settings page toggle.
+  // Polling unconditionally is safe — one lightweight GET every 10 seconds.
   const restaurantRef = useRef<any>(null);
   restaurantRef.current = restaurant;
 
   useEffect(() => {
     const poll = setInterval(async () => {
-      // Only poll when auto-hours is active
-      if (!(restaurantRef.current as any)?.autoHoursEnabled) return;
       try {
         const res = await API.get("/settings");
         const data = res.data.data;
@@ -112,7 +116,7 @@ export function RestaurantProvider({
 
     return () => clearInterval(poll);
   // Empty deps: set up once on mount, never restart.
-  // restaurantRef always has the latest value without re-creating the interval.
+  // restaurantRef is kept for future use if needed.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
