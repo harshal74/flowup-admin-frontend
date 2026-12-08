@@ -325,7 +325,15 @@ export function SettingsPage() {
   const handleToggleRestaurant = async () => {
     const wasOpen = restaurant?.shopOpen;
     await toggleOpen();
-    toast.success(wasOpen ? 'Restaurant closed' : 'Restaurant opened');
+    // If admin manually closes, autoHoursEnabled is now also disabled on the backend.
+    // Sync the form so the toggle reflects this immediately without a page reload.
+    if (wasOpen) {
+      set('autoHoursEnabled' as any, false);
+      savedDataRef.current = { ...savedDataRef.current, autoHoursEnabled: false };
+      toast.success('Restaurant closed. Auto Open/Close disabled — you are now in manual control.');
+    } else {
+      toast.success('Restaurant opened');
+    }
   };
 
   const handleToggleFeedback = async () => {
