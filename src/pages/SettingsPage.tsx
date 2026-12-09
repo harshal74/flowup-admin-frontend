@@ -94,6 +94,7 @@ export function SettingsPage() {
   const [tableError,       setTableError]        = useState('');
   const [tableWarning,     setTableWarning]      = useState('');
   const [isSavingTables,   setIsSavingTables]    = useState(false);
+  const [detectingLocation, setDetectingLocation] = useState(false);
 
   // ── Autosave state ───────────────────────────────────────────
   const [autosaveStatus, setAutosaveStatus] = useState<AutosaveStatus>('idle');
@@ -757,16 +758,19 @@ export function SettingsPage() {
                 <label className="label mb-0">Restaurant GPS Coordinates</label>
                 <button
                   type="button"
+                  disabled={detectingLocation}
                   onClick={() => {
                     if (!navigator.geolocation) {
                       toast.error('Geolocation is not supported by your browser.');
                       return;
                     }
+                    setDetectingLocation(true);
                     navigator.geolocation.getCurrentPosition(
                       (pos) => {
                         set('deliveryLatitude' as any, pos.coords.latitude);
                         set('deliveryLongitude' as any, pos.coords.longitude);
                         toast.success(`Location detected: ${pos.coords.latitude.toFixed(5)}, ${pos.coords.longitude.toFixed(5)}`);
+                        setDetectingLocation(false);
                       },
                       (err) => {
                         if (err.code === 1) toast.error(
@@ -774,14 +778,15 @@ export function SettingsPage() {
                           { duration: 6000 }
                         );
                         else toast.error('Could not detect location. Please enter coordinates manually.');
+                        setDetectingLocation(false);
                       },
                       { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
                     );
                   }}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary-500/10 text-primary-600 dark:text-primary-400 hover:bg-primary-500/20 text-xs font-medium transition-colors"
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary-500/10 text-primary-600 dark:text-primary-400 hover:bg-primary-500/20 text-xs font-medium transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
                 >
-                  <MapPin className="w-3.5 h-3.5" />
-                  Use My Location
+                  <MapPin className={`w-3.5 h-3.5 ${detectingLocation ? 'animate-pulse' : ''}`} />
+                  {detectingLocation ? 'Detecting…' : 'Use My Location'}
                 </button>
               </div>
               <p className="text-xs text-secondary-400 mb-3">
