@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Upload, X, Link as LinkIcon, Loader2, ImageIcon } from 'lucide-react';
+import { Upload, X, Link as LinkIcon, Loader2, ImageIcon, AlertCircle } from 'lucide-react';
 import toast from 'react-hot-toast';
 import API from '../../lib/api';
 
@@ -38,7 +38,15 @@ export function ImageUploadField({
   const [uploading, setUploading] = useState(false);
   const [showUrlInput, setShowUrlInput] = useState(false);
   const [urlDraft, setUrlDraft] = useState('');
+  const [previewError, setPreviewError] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Reset the error state whenever the URL changes so a re-render of
+  // a different (valid) image does not stay stuck on the fallback icon.
+  const handleValueChange = (url: string) => {
+    setPreviewError(false);
+    onChange(url);
+  };
 
   const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -65,7 +73,7 @@ export function ImageUploadField({
       });
 
       if (res.data?.url) {
-        onChange(res.data.url);
+        handleValueChange(res.data.url);
         toast.success('Image uploaded');
       } else {
         toast.error('Upload succeeded but no URL was returned.');
@@ -84,6 +92,7 @@ export function ImageUploadField({
   };
 
   const handleRemove = () => {
+    setPreviewError(false);
     onChange('');
   };
 
@@ -93,6 +102,7 @@ export function ImageUploadField({
       toast.error('Enter an image URL first.');
       return;
     }
+    setPreviewError(false);
     onChange(trimmed);
     setUrlDraft('');
     setShowUrlInput(false);
@@ -106,8 +116,15 @@ export function ImageUploadField({
       {/* Preview + upload area */}
       <div className="flex items-start gap-3">
         <div className="w-20 h-20 rounded-xl overflow-hidden bg-secondary-100 dark:bg-secondary-700 border border-secondary-200 dark:border-secondary-600 flex items-center justify-center shrink-0">
-          {value ? (
-            <img src={value} alt="Preview" className="w-full h-full object-cover" />
+          {value && !previewError ? (
+            <img
+              src={value}
+              alt="Preview"
+              className="w-full h-full object-cover"
+              onError={() => setPreviewError(true)}
+            />
+          ) : value && previewError ? (
+            <AlertCircle className="w-8 h-8 text-danger-400" />
           ) : (
             <ImageIcon className="w-8 h-8 text-secondary-300 dark:text-secondary-600" />
           )}
@@ -179,6 +196,14 @@ export function ImageUploadField({
       {/* Helper text */}
       <p className="text-xs text-secondary-400 mt-1">
         JPEG, PNG, WebP or GIF · max 5 MB · converted to WebP automatically.
+        {previewError && value && (
+          <span className="text-danger-500 block">
+            Preview failed to load — the URL may be broken. Replace or remove the image.
+          </span>
+        )}
+      </p>
+      <p className="text-xs text-secondary-400/70 mt-0.5">
+        Note: animated GIFs are saved as a static first-frame image.
       </p>
     </div>
   );
