@@ -4,6 +4,7 @@ import { Plus, Search, Edit2, Trash2, Leaf, Flame, Star, Image, Filter, X, Alert
 import toast from 'react-hot-toast';
 import API from "../lib/api";
 import type { MenuItem, Category } from '../types';
+import { ImageUploadField } from '../components/common/ImageUploadField';
 
 // ── Inventory Step 2: recipe/ingredient types (local; backend is source of truth) ──
 interface RawMaterialOption {
@@ -490,7 +491,13 @@ export function MenuPage() {
                 <div><label className="label">Name</label><input type="text" value={formData.name} onChange={(e) => setFormData({ ...formData, name: e.target.value })} className="input" placeholder="e.g., Grilled Salmon" required /></div>
                 <div><label className="label">Category</label><select value={formData.categoryId} onChange={(e) => setFormData({ ...formData, categoryId: e.target.value })} className="input"><option value="">Select Category</option>{categories.map((cat) => <option key={cat._id} value={cat._id}>{cat.name}</option>)}</select></div>
                 <div><label className="label">Description</label><textarea value={formData.description} onChange={(e) => setFormData({ ...formData, description: e.target.value })} className="input min-h-[80px]" placeholder="Describe the dish..." /></div>
-                <div><label className="label">Image URL</label><input type="url" value={formData.image} onChange={(e) => setFormData({ ...formData, image: e.target.value })} className="input" placeholder="https://example.com/image.jpg" /></div>
+                <ImageUploadField
+                  label="Item Image"
+                  value={formData.image}
+                  onChange={(url) => setFormData({ ...formData, image: url })}
+                  imageType="menu"
+                  entityId={editingItem?._id}
+                />
                 <div className="grid grid-cols-2 gap-4">
                   <div><label className="label">Price (₹)</label><input type="number" step="0.01" value={formData.price} onChange={(e) => setFormData({ ...formData, price: e.target.value })} className="input" placeholder="0.00" required /></div>
                   <div><label className="label">Discounted Price (₹)</label><input type="number" step="0.01" value={formData.discountedPrice} onChange={(e) => setFormData({ ...formData, discountedPrice: e.target.value })} className="input" placeholder="Optional" /></div>

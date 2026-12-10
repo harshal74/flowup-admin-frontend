@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { motion } from 'framer-motion';
 import {
   Save, Store, Phone, Mail, MapPin, MessageCircle, Star,
-  ToggleLeft, ToggleRight, Loader2, Camera, Clock,
+  ToggleLeft, ToggleRight, Loader2, Clock,
   IndianRupee, Timer, ShoppingCart, Table2, AlertTriangle, Truck,
   CheckCircle2, AlertCircle, RefreshCw,
 } from 'lucide-react';
@@ -11,6 +11,7 @@ import { useRestaurant } from '../context/RestaurantContext';
 import API from '../lib/api';
 import MetaWhatsAppSection from '../components/settings/MetaWhatsAppSection';
 import { buildCustomerUrl, WAITER_APP_URL } from '../lib/customerUrl';
+import { ImageUploadField } from '../components/common/ImageUploadField';
 
 // ── Fields included in autosave (Group A) ────────────────────────
 // totalTables is intentionally excluded — it has 409 conflict detection
@@ -527,11 +528,12 @@ export function SettingsPage() {
             </div>
 
             <div>
-              <label className="label">Logo URL</label>
-              <div className="relative">
-                <Camera className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-secondary-400" />
-                <input type="url" value={formData.restaurantLogo} onChange={(e) => set('restaurantLogo', e.target.value)} className="input pl-12" placeholder="https://example.com/logo.png" />
-              </div>
+              <ImageUploadField
+                label="Restaurant Logo"
+                value={formData.restaurantLogo}
+                onChange={(url) => set('restaurantLogo', url)}
+                imageType="logo"
+              />
             </div>
 
             <div className="md:col-span-2">

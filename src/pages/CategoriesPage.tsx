@@ -7,6 +7,7 @@ import {
 import toast from 'react-hot-toast';
 import API from '../lib/api';
 import type { Category } from '../types';
+import { ImageUploadField } from '../components/common/ImageUploadField';
 
 export function CategoriesPage() {
   const [categories, setCategories]       = useState<Category[]>([]);
@@ -387,14 +388,13 @@ export function CategoriesPage() {
                     className="input min-h-[80px]" placeholder="Describe this category…"
                   />
                 </div>
-                <div>
-                  <label className="label">Image URL</label>
-                  <input
-                    type="url" value={formData.image}
-                    onChange={e => setFormData({ ...formData, image: e.target.value })}
-                    className="input" placeholder="https://example.com/image.jpg"
-                  />
-                </div>
+                <ImageUploadField
+                  label="Category Image"
+                  value={formData.image}
+                  onChange={(url) => setFormData({ ...formData, image: url })}
+                  imageType="category"
+                  entityId={editingCategory?._id}
+                />
                 <div className="flex items-center gap-2">
                   <input
                     type="checkbox" id="isActive" checked={formData.isActive}
