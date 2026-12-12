@@ -25,6 +25,7 @@ API.interceptors.response.use(
       // Do not logout for 403s that are business-logic rejections without these flags.
       if (status === 401 || data?.suspended || data?.expired || data?.message?.toLowerCase().includes("unauthorized")) {
         localStorage.removeItem("flowup_admin_token");
+        localStorage.removeItem("flowup_admin_user");
         // Redirect to login — use window.location to avoid a stale React Router state.
         if (window.location.pathname !== "/login") {
           window.location.href = "/login";
