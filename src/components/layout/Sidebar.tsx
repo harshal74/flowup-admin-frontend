@@ -28,6 +28,24 @@ import { useAuth } from '../../context/AuthContext';
 import { useRestaurant } from '../../context/RestaurantContext';
 import { useNotification } from '../../context/NotificationContext';
 
+/** Restaurant logo with ChefHat fallback.
+ *  Error state resets when the URL changes (e.g. after the admin updates the logo). */
+function SidebarLogo({ src, alt }: { src?: string; alt: string }) {
+  const [failed, setFailed] = React.useState(false);
+  React.useEffect(() => { setFailed(false); }, [src]);
+  if (!src || failed) {
+    return <ChefHat className="w-5 h-5 text-primary-500" />;
+  }
+  return (
+    <img
+      src={src}
+      alt={alt}
+      className="w-full h-full object-cover"
+      onError={() => setFailed(true)}
+    />
+  );
+}
+
 interface SidebarProps {
   isOpen: boolean;
   onClose: () => void;
@@ -146,28 +164,10 @@ export function Sidebar({
     border-secondary-200
   "
 >
-  {restaurant?.restaurantLogo ? (
-    <img
-      src={restaurant.restaurantLogo}
-      alt={
-        restaurant.restaurantName ||
-        "Restaurant Logo"
-      }
-      className="
-        w-full
-        h-full
-        object-cover
-      "
-    />
-  ) : (
-    <ChefHat
-      className="
-        w-5
-        h-5
-        text-primary-500
-      "
-    />
-  )}
+  <SidebarLogo
+    src={restaurant?.restaurantLogo}
+    alt={restaurant?.restaurantName || 'Restaurant Logo'}
+  />
 </div>
 
               <div>

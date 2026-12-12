@@ -6,6 +6,28 @@ import API from "../lib/api";
 import type { MenuItem, Category } from '../types';
 import { ImageUploadField } from '../components/common/ImageUploadField';
 
+/** Isolated per-item image: shows the food icon fallback on any load failure.
+ *  Keeps error state scoped so one broken image never affects the other cards. */
+function MenuItemImage({ src, alt }: { src: string; alt: string }) {
+  const [failed, setFailed] = React.useState(false);
+  React.useEffect(() => { setFailed(false); }, [src]);
+  if (failed) {
+    return (
+      <div className="w-full h-full flex items-center justify-center">
+        <Image className="w-12 h-12 text-secondary-300 dark:text-secondary-600" />
+      </div>
+    );
+  }
+  return (
+    <img
+      src={src}
+      alt={alt}
+      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+      onError={() => setFailed(true)}
+    />
+  );
+}
+
 // ── Inventory Step 2: recipe/ingredient types (local; backend is source of truth) ──
 interface RawMaterialOption {
   _id: string;
@@ -452,7 +474,7 @@ export function MenuPage() {
             {filteredItems.map((item, index) => (
               <motion.div key={item._id} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }} transition={{ delay: index * 0.03 }} className={`card overflow-hidden group ${!item.isAvailable ? 'opacity-60' : ''}`}>
                 <div className="relative h-40 bg-secondary-100 dark:bg-secondary-700">
-                  {item.image ? <img src={item.image} alt={item.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" /> : <div className="w-full h-full flex items-center justify-center"><Image className="w-12 h-12 text-secondary-300 dark:text-secondary-600" /></div>}
+                  {item.image ? <MenuItemImage src={item.image} alt={item.name} /> : <div className="w-full h-full flex items-center justify-center"><Image className="w-12 h-12 text-secondary-300 dark:text-secondary-600" /></div>}
                   <div className="absolute top-2 left-2 flex flex-wrap gap-1">
                     <span className={`w-6 h-6 rounded-full flex items-center justify-center ${item.isVeg ? 'bg-success-500' : 'bg-danger-500'}`}>{item.isVeg ? <Leaf className="w-4 h-4 text-white" /> : <Flame className="w-4 h-4 text-white" />}</span>
                     {item.isRecommended && <span className="bg-warning-500 rounded-full p-1"><Star className="w-4 h-4 text-white fill-white" /></span>}

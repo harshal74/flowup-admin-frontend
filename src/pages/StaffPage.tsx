@@ -10,6 +10,24 @@ import toast from 'react-hot-toast';
 import API from '../lib/api';
 import type { Order } from '../types';
 
+/** Isolated staff avatar image — falls back to initial-letter on any load failure.
+ *  Error state is scoped per instance so one broken photo never hides others. */
+function StaffAvatar({
+  profileImage, name, className,
+}: { profileImage?: string; name: string; className: string }) {
+  const [failed, setFailed] = React.useState(false);
+  React.useEffect(() => { setFailed(false); }, [profileImage]);
+  if (!profileImage || failed) return <>{name.charAt(0).toUpperCase()}</>;
+  return (
+    <img
+      src={profileImage}
+      alt={name}
+      className="w-full h-full object-cover"
+      onError={() => setFailed(true)}
+    />
+  );
+}
+
 // ── Types ─────────────────────────────────────────────────────────
 
 type StaffRole   = 'CHEF' | 'WAITER' | 'ASSISTANT';
@@ -539,10 +557,7 @@ export default function StaffPage() {
                                        ${s.isActive
                                          ? 'bg-primary-100 text-primary-600 dark:bg-primary-900/30 dark:text-primary-400'
                                          : 'bg-secondary-200 text-secondary-500 dark:bg-secondary-700'}`}>
-                        {s.profileImage
-                          ? <img src={s.profileImage} alt={s.name} className="w-full h-full object-cover" />
-                          : s.name.charAt(0).toUpperCase()
-                        }
+                        <StaffAvatar profileImage={s.profileImage} name={s.name} className="w-full h-full object-cover" />
                       </div>
                       <div className="min-w-0">
                         <p className="font-semibold text-secondary-900 dark:text-white truncate">{s.name}</p>
@@ -969,10 +984,7 @@ export default function StaffPage() {
                                  ${selected.isActive
                                    ? 'bg-primary-100 text-primary-600 dark:bg-primary-900/30 dark:text-primary-400'
                                    : 'bg-secondary-200 text-secondary-500 dark:bg-secondary-700'}`}>
-                  {selected.profileImage
-                    ? <img src={selected.profileImage} alt={selected.name} className="w-full h-full object-cover" />
-                    : selected.name.charAt(0).toUpperCase()
-                  }
+                  <StaffAvatar profileImage={selected.profileImage} name={selected.name} className="w-full h-full object-cover" />
                 </div>
                 <h3 className="mt-3 text-xl font-bold text-secondary-900 dark:text-white">{selected.name}</h3>
                 <div className="flex items-center justify-center gap-2 mt-2 flex-wrap">

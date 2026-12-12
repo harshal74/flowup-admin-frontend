@@ -204,7 +204,7 @@ export default function StaffOrderPage() {
                 const qty = cart[m._id] || 0;
                 return (
                   <div key={m._id} className={`card p-3 flex flex-col gap-2 ${m.isAvailable ? '' : 'opacity-50'}`}>
-                    {m.image && <img src={m.image} alt={m.name} className="w-full h-20 object-cover rounded-lg" loading="lazy" />}
+                    {m.image && <img src={m.image} alt={m.name} className="w-full h-20 object-cover rounded-lg" loading="lazy" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }} />}
                     <p className="text-sm font-semibold text-secondary-900 dark:text-white leading-tight">{m.name}</p>
                     <p className="text-xs text-secondary-500 dark:text-secondary-400">
                       ₹{unitPrice(m)}
