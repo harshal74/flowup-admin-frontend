@@ -93,14 +93,11 @@ export function ImageUploadField({
 
   const handleRemove = () => {
     setPreviewError(false);
-    // If the current value is an R2-owned image (uploaded via this tool),
-    // delete it from R2 immediately so it does not become an orphan when
-    // the admin removes it without pressing Save.
-    // External URLs (pasted manually) are ignored server-side.
     if (value) {
       API.delete('/upload/admin', { data: { url: value } }).catch(() => {});
     }
     onChange('');
+    toast.success('Image removed');
   };
 
   const applyManualUrl = () => {
