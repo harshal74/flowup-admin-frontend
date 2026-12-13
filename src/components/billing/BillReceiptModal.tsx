@@ -20,6 +20,7 @@ interface BillData {
   gst: number;
   sgst?: number;
   cgst?: number;
+  deliveryCharge?: number;
   discount: number;
   grandTotal: number;
   paymentMethod: string;
@@ -81,6 +82,7 @@ function buildWhatsAppMessage(bill: BillData, restaurantName: string): string {
     `${tableInfo}` +
     `\n*Items:*\n${itemLines}\n\n` +
     `Subtotal: ₹${bill.subtotal.toFixed(2)}\n` +
+    ((bill.deliveryCharge ?? 0) > 0 ? `Delivery Charge: ₹${(bill.deliveryCharge ?? 0).toFixed(2)}\n` : "") +
     (hasGst
       ? `SGST: ₹${sgst.toFixed(2)}\nCGST: ₹${cgst.toFixed(2)}\n`
       : "") +
@@ -193,6 +195,13 @@ export default function BillReceiptModal({ bill, upiId, restaurantName, gstSetti
                 <span>Subtotal</span>
                 <span>₹{bill.subtotal.toFixed(2)}</span>
               </div>
+              {/* Delivery charge — only shown for delivery orders */}
+              {(bill.deliveryCharge ?? 0) > 0 && (
+                <div className="flex justify-between text-secondary-600 dark:text-secondary-400">
+                  <span>Delivery Charge</span>
+                  <span>₹{(bill.deliveryCharge ?? 0).toFixed(2)}</span>
+                </div>
+              )}
               {/* Show SGST + CGST separately when available, else legacy GST */}
               {showLegacyGst && (
                 <div className="flex justify-between text-secondary-600 dark:text-secondary-400">

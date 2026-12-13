@@ -17,6 +17,7 @@ export interface ReceiptBill {
   sgst?: number;
   cgst?: number;
   gst?: number;
+  deliveryCharge?: number;
   discount?: number;
   grandTotal: number;
   paymentMethod?: string;
@@ -121,6 +122,7 @@ ${itemRows}
 
 <hr class="dash"/>
 <div class="row sm"><span>Subtotal</span><span>${money(bill.subtotal)}</span></div>
+${(bill.deliveryCharge || 0) > 0 ? `<div class="row sm"><span>Delivery Charge</span><span>${money(bill.deliveryCharge)}</span></div>` : ""}
 ${(bill.sgst || 0) > 0 ? `<div class="row sm"><span>SGST</span><span>${money(bill.sgst)}</span></div>` : ""}
 ${(bill.cgst || 0) > 0 ? `<div class="row sm"><span>CGST</span><span>${money(bill.cgst)}</span></div>` : ""}
 ${(bill.discount || 0) > 0 ? `<div class="row sm"><span>Discount</span><span>-${money(bill.discount)}</span></div>` : ""}

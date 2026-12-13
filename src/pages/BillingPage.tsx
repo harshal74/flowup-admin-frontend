@@ -30,6 +30,7 @@ import type { Order, OrderStatus } from "../types";
 interface GeneratedBill {
   sgst?: number;
   cgst?: number;
+  deliveryCharge?: number;
   splitType?: SplitType;
   splits?: BillSplit[];
   paidAmount?: number;
