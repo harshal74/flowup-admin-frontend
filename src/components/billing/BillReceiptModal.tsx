@@ -7,6 +7,7 @@ import {
   type SplitRequest, type PayMethod, type SplitType, type BillSplit,
 } from "./SplitBill";
 import { printReceipt } from "../../lib/printReceipt";
+import { shareReceiptViaWhatsApp } from "../../lib/generateReceiptPdf";
 
 interface BillData {
   splitType?: SplitType;
@@ -98,6 +99,7 @@ export default function BillReceiptModal({ bill, upiId, restaurantName, gstSetti
   const [cancelLoading,  setCancelLoading]  = useState(false);
   const [showSplitEditor, setShowSplitEditor] = useState(false);
   const [splitSaving,     setSplitSaving]     = useState(false);
+  const [sharingPdf,      setSharingPdf]      = useState(false);
 
   const split   = isSplitBill(bill);
   const anyPaid = (bill.splits || []).some(s => s.paymentStatus === "Paid");
@@ -139,20 +141,22 @@ export default function BillReceiptModal({ bill, upiId, restaurantName, gstSetti
     printReceipt(bill, restaurantName, upiId, () => alert("Allow pop-ups to print."), getUpiQrDataUrl());
   }, [bill, restaurantName, upiId, getUpiQrDataUrl]);
 
-  // ── WhatsApp share: print first (PDF), then open WhatsApp ─────
-  // On desktop: print dialog opens → admin saves as PDF → WhatsApp opens after 1.5s.
-  // On mobile: Web Share API can share the PDF if supported.
-  const handleWhatsAppShare = useCallback(() => {
+  // ── WhatsApp share: generate PDF → native share sheet (mobile) or download + wa.me (desktop) ──
+  const handleWhatsAppShare = useCallback(async () => {
     if (!bill.customerMobile) return;
-    const mobile = bill.customerMobile.replace(/\D/g, "").replace(/^0/, "91");
-    const text   = buildWhatsAppMessage(bill, restaurantName);
-    const waUrl  = `https://wa.me/${mobile}?text=${encodeURIComponent(text)}`;
-
-    // Print first so the admin can save the PDF, then open WhatsApp
-    printReceipt(bill, restaurantName, upiId, () => {}, getUpiQrDataUrl());
-    setTimeout(() => {
-      window.open(waUrl, "_blank", "noopener,noreferrer");
-    }, 1500);
+    setSharingPdf(true);
+    try {
+      await shareReceiptViaWhatsApp(
+        bill,
+        restaurantName,
+        bill.customerMobile,
+        buildWhatsAppMessage(bill, restaurantName),
+        upiId,
+        getUpiQrDataUrl(),
+      );
+    } finally {
+      setSharingPdf(false);
+    }
   }, [bill, restaurantName, upiId, getUpiQrDataUrl]);
   // For legacy bills that only have gst (no sgst/cgst), show combined
   const showLegacyGst = !hasGst ? false : (sgst === 0 && cgst === 0 && bill.gst > 0);
@@ -340,18 +344,22 @@ export default function BillReceiptModal({ bill, upiId, restaurantName, gstSetti
               </p>
             )}
 
-            {/* WhatsApp bill share — prints PDF first, then opens WhatsApp */}
+            {/* WhatsApp bill share — generates PDF, shares natively on mobile, downloads on desktop */}
             {bill.customerMobile && (
               <button
                 type="button"
                 onClick={handleWhatsAppShare}
+                disabled={sharingPdf}
                 className="flex items-center justify-center gap-2 w-full py-2.5 rounded-xl
                            bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-700
                            text-green-700 dark:text-green-300 text-sm font-medium
-                           hover:bg-green-100 dark:hover:bg-green-900/40 transition-colors"
+                           hover:bg-green-100 dark:hover:bg-green-900/40 transition-colors
+                           disabled:opacity-60 disabled:cursor-not-allowed"
               >
-                <MessageCircle className="w-4 h-4" />
-                Send Bill on WhatsApp
+                {sharingPdf
+                  ? <><Loader2 className="w-4 h-4 animate-spin" /> Generating PDF…</>
+                  : <><MessageCircle className="w-4 h-4" /> Send Bill on WhatsApp</>
+                }
               </button>
             )}
           </div>
