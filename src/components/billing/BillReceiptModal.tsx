@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useState, useRef, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { QRCodeSVG } from "qrcode.react";
+import { QRCodeSVG, QRCodeCanvas } from "qrcode.react";
 import { CheckCircle, XCircle, Receipt, Loader2, MessageCircle, Split, Printer } from "lucide-react";
 import {
   SplitEditor, SplitPayments, isSplitBill,
@@ -118,6 +118,42 @@ export default function BillReceiptModal({ bill, upiId, restaurantName, gstSetti
   const sgst = bill.sgst ?? 0;
   const cgst = bill.cgst ?? 0;
   const hasGst = sgst > 0 || cgst > 0 || bill.gst > 0;
+
+  // ── Hidden QR canvas for print ─────────────────────────────────
+  // We render a QRCodeSVG into a hidden canvas, convert it to a PNG data URL,
+  // and pass it to printReceipt so the printed receipt contains the QR image.
+  const qrCanvasRef = useRef<HTMLCanvasElement>(null);
+
+  const getUpiQrDataUrl = useCallback((): string | undefined => {
+    if (!upiId) return undefined;
+    try {
+      const canvas = qrCanvasRef.current;
+      if (!canvas) return undefined;
+      return canvas.toDataURL("image/png");
+    } catch {
+      return undefined;
+    }
+  }, [upiId]);
+
+  const handlePrint = useCallback(() => {
+    printReceipt(bill, restaurantName, upiId, () => alert("Allow pop-ups to print."), getUpiQrDataUrl());
+  }, [bill, restaurantName, upiId, getUpiQrDataUrl]);
+
+  // ── WhatsApp share: print first (PDF), then open WhatsApp ─────
+  // On desktop: print dialog opens → admin saves as PDF → WhatsApp opens after 1.5s.
+  // On mobile: Web Share API can share the PDF if supported.
+  const handleWhatsAppShare = useCallback(() => {
+    if (!bill.customerMobile) return;
+    const mobile = bill.customerMobile.replace(/\D/g, "").replace(/^0/, "91");
+    const text   = buildWhatsAppMessage(bill, restaurantName);
+    const waUrl  = `https://wa.me/${mobile}?text=${encodeURIComponent(text)}`;
+
+    // Print first so the admin can save the PDF, then open WhatsApp
+    printReceipt(bill, restaurantName, upiId, () => {}, getUpiQrDataUrl());
+    setTimeout(() => {
+      window.open(waUrl, "_blank", "noopener,noreferrer");
+    }, 1500);
+  }, [bill, restaurantName, upiId, getUpiQrDataUrl]);
   // For legacy bills that only have gst (no sgst/cgst), show combined
   const showLegacyGst = !hasGst ? false : (sgst === 0 && cgst === 0 && bill.gst > 0);
 
@@ -135,6 +171,18 @@ export default function BillReceiptModal({ bill, upiId, restaurantName, gstSetti
   };
 
   return (
+    <>
+      {/* Hidden QRCodeCanvas — used to extract a PNG data URL for the printed receipt.
+          Positioned off-screen; never visible to the user. */}
+      {upiId && (
+        <QRCodeCanvas
+          ref={qrCanvasRef}
+          value={upiUrl}
+          size={130}
+          style={{ position: 'fixed', top: -9999, left: -9999, visibility: 'hidden' }}
+        />
+      )}
+
     <AnimatePresence>
       <motion.div
         initial={{ opacity: 0 }}
@@ -292,14 +340,11 @@ export default function BillReceiptModal({ bill, upiId, restaurantName, gstSetti
               </p>
             )}
 
-            {/* WhatsApp bill share */}
+            {/* WhatsApp bill share — prints PDF first, then opens WhatsApp */}
             {bill.customerMobile && (
-              <a
-                href={`https://wa.me/${
-                  bill.customerMobile.replace(/\D/g, "").replace(/^0/, "91")
-                }?text=${encodeURIComponent(buildWhatsAppMessage(bill, restaurantName))}`}
-                target="_blank"
-                rel="noopener noreferrer"
+              <button
+                type="button"
+                onClick={handleWhatsAppShare}
                 className="flex items-center justify-center gap-2 w-full py-2.5 rounded-xl
                            bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-700
                            text-green-700 dark:text-green-300 text-sm font-medium
@@ -307,7 +352,7 @@ export default function BillReceiptModal({ bill, upiId, restaurantName, gstSetti
               >
                 <MessageCircle className="w-4 h-4" />
                 Send Bill on WhatsApp
-              </a>
+              </button>
             )}
           </div>
 
@@ -327,7 +372,7 @@ export default function BillReceiptModal({ bill, upiId, restaurantName, gstSetti
               Cancel
             </button>
             <button
-              onClick={() => printReceipt(bill, restaurantName, upiId, () => alert("Allow pop-ups to print."))}
+              onClick={handlePrint}
               className="flex items-center justify-center gap-1.5 px-3 py-3 rounded-xl
                          bg-secondary-100 dark:bg-secondary-700
                          text-secondary-600 dark:text-secondary-300
@@ -354,5 +399,6 @@ export default function BillReceiptModal({ bill, upiId, restaurantName, gstSetti
         </motion.div>
       </motion.div>
     </AnimatePresence>
+    </>
   );
 }

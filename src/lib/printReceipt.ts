@@ -49,7 +49,9 @@ export function printReceipt(
   bill: ReceiptBill,
   restaurantName: string,
   upiId?: string,
-  onBlocked?: () => void
+  onBlocked?: () => void,
+  /** Pre-rendered UPI QR as a base64 data URL (PNG). Pass from React using QRCodeSVG → canvas. */
+  upiQrDataUrl?: string,
 ): void {
   const w = window.open("", "_blank", "width=400,height=680,toolbar=0,scrollbars=0,resizable=0");
   if (!w) {
@@ -137,7 +139,15 @@ ${balance}
   <span>${esc(bill.paymentStatus === "Paid" ? (bill.paymentMethod || "Cash") : "PENDING")}</span>
 </div>
 
-${upiId ? `<hr class="dash"/><p class="c sm">Pay via UPI: ${esc(upiId)}</p>` : ""}
+${upiId
+  ? `<hr class="dash"/>
+<p class="c sm b">Pay via UPI</p>
+<p class="c sm">${esc(upiId)}</p>
+${upiQrDataUrl
+  ? `<div style="text-align:center;margin:4px 0"><img src="${upiQrDataUrl}" width="130" height="130" alt="UPI QR"/></div>`
+  : `<p class="c sm" style="font-size:9px;color:#555">Scan UPI QR at the counter</p>`
+}`
+  : ""}
 
 <hr class="dash"/>
 <div class="footer">Thank you for dining with us!</div>
