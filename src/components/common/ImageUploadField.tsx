@@ -61,6 +61,9 @@ export function ImageUploadField({
       return;
     }
 
+    // Capture the current URL before it is overwritten — needed for R2 cleanup
+    const previousUrl = value;
+
     setUploading(true);
     try {
       const fd = new FormData();
@@ -73,8 +76,13 @@ export function ImageUploadField({
       });
 
       if (res.data?.url) {
+        // Delete the previous R2 image now that the new one is ready.
+        // Fire-and-forget — cleanup failure must not block the upload success.
+        if (previousUrl) {
+          API.delete('/upload/admin', { data: { url: previousUrl } }).catch(() => {});
+        }
         handleValueChange(res.data.url);
-        toast.success('Image uploaded');
+        toast.success('Image replaced');
       } else {
         toast.error('Upload succeeded but no URL was returned.');
       }
