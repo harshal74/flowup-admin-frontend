@@ -144,15 +144,33 @@ export default function BillReceiptModal({ bill, upiId, restaurantName, gstSetti
   // ── WhatsApp share: generate PDF → native share sheet (mobile) or download + wa.me (desktop) ──
   const handleWhatsAppShare = useCallback(async () => {
     if (!bill.customerMobile) return;
+
+    const mobile  = bill.customerMobile.replace(/\D/g, '').replace(/^0/, '91').replace(/^\+/, '');
+    const mobile11 = mobile.length === 10 ? '91' + mobile : mobile;
+    const text     = buildWhatsAppMessage(bill, restaurantName);
+    const waUrl    = `https://wa.me/${mobile11}?text=${encodeURIComponent(text)}`;
+
+    // On desktop: open WhatsApp tab IMMEDIATELY while still in the user-click
+    // synchronous context — popup blockers allow this. PDF generates after.
+    // On mobile: Web Share API handles everything async (no popup concern).
+    const isMobile = typeof navigator.share === 'function' && typeof navigator.canShare === 'function';
+    let waWin: Window | null = null;
+    if (!isMobile) {
+      waWin = window.open(waUrl, '_blank', 'noopener,noreferrer');
+    }
+
     setSharingPdf(true);
     try {
       await shareReceiptViaWhatsApp(
         bill,
         restaurantName,
         bill.customerMobile,
-        buildWhatsAppMessage(bill, restaurantName),
+        text,
         upiId,
         getUpiQrDataUrl(),
+        undefined,
+        // Pass the already-opened window so the utility doesn't try to open another
+        waWin ?? undefined,
       );
     } finally {
       setSharingPdf(false);

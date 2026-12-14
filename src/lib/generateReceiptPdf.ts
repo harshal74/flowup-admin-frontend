@@ -198,6 +198,8 @@ export async function shareReceiptViaWhatsApp(
   upiId?: string,
   upiQrDataUrl?: string,
   onProgress?: (msg: string) => void,
+  /** Pre-opened WhatsApp window (desktop only) — prevents popup blocker issues. */
+  preOpenedWindow?: Window,
 ): Promise<void> {
   onProgress?.('Generating PDF…');
 
@@ -239,8 +241,16 @@ export async function shareReceiptViaWhatsApp(
       }
     }
   } else {
-    // Desktop: download the PDF so the admin has it, then open WhatsApp text
-    onProgress?.('Downloading PDF…');
+    // Desktop: open WhatsApp FIRST (must be in the same synchronous user-gesture tick
+    // to avoid popup blockers), then download the PDF.
+    if (!preOpenedWindow) {
+      // Fallback if no pre-opened window was provided
+      const waWin = window.open(waUrl, '_blank', 'noopener');
+      if (!waWin) window.location.href = waUrl;
+    }
+    // If preOpenedWindow is already open, it already shows WhatsApp — nothing to do.
+
+    // Download the PDF
     const url  = URL.createObjectURL(pdfBlob);
     const link = document.createElement('a');
     link.href     = url;
@@ -249,10 +259,5 @@ export async function shareReceiptViaWhatsApp(
     link.click();
     document.body.removeChild(link);
     setTimeout(() => URL.revokeObjectURL(url), 5000);
-
-    // Open WhatsApp after a short delay so the download starts first
-    setTimeout(() => {
-      window.open(waUrl, '_blank', 'noopener');
-    }, 800);
   }
 }
