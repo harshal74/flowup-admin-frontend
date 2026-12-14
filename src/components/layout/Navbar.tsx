@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Menu, Bell, Sun, Moon, User, LogOut, Settings,
-  Check, X, Volume2, VolumeX, ShoppingBag, BellRing, Truck, AlertTriangle,
+  Check, X, Volume2, VolumeX, ShoppingBag, BellRing, Truck, AlertTriangle, LifeBuoy,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
@@ -392,6 +392,9 @@ export function Navbar({ onMenuClick }: NavbarProps) {
                       </button>
                       <button onClick={() => { setShowProfile(false); navigate('/settings'); }} className="sidebar-link w-full">
                         <Settings className="w-4 h-4" /> <span>Settings</span>
+                      </button>
+                      <button onClick={() => { setShowProfile(false); navigate('/support'); }} className="sidebar-link w-full">
+                        <LifeBuoy className="w-4 h-4" /> <span>Contact & Support</span>
                       </button>
                       <div className="border-t border-secondary-200 dark:border-secondary-700 my-2" />
                       <button

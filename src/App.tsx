@@ -26,6 +26,7 @@ import LoyaltyPage from './pages/LoyaltyPage';
 import { FinancialsPage } from './pages/FinancialsPage';
 import BillHistoryPage from './pages/BillHistoryPage';
 import FeedbackPage from './pages/FeedbackPage';
+import { SupportPage } from './pages/SupportPage';
 
 function AppRoutes() {
   const { isAuthenticated, isLoading } = useAuth();
@@ -68,6 +69,7 @@ function AppRoutes() {
         <Route path="/settings"   element={<SettingsPage />} />
         <Route path="/profile"    element={<ProfilePage />} />
         <Route path="/delivery-enquiries" element={<DeliveryEnquiriesPage />} />
+        <Route path="/support"            element={<SupportPage />} />
         <Route path="/" element={<Navigate to="/dashboard" replace />} />
       </Route>
       <Route path="*" element={<Navigate to="/dashboard" replace />} />
