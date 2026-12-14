@@ -13,6 +13,19 @@ import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
 import type { ReceiptBill } from './printReceipt';
 
+/**
+ * Normalize a mobile number to WhatsApp-compatible format (digits only, with country code).
+ * wa.me opens a new chat with ANY number — saved or unsaved on the admin's phone.
+ * The only requirement is a valid number with country code.
+ */
+function normalizeWhatsAppNumber(raw: string): string {
+  const digits = raw.replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.startsWith('0')) return '91' + digits.slice(1); // 0XXXXXXXXXX → 91XXXXXXXXXX
+  if (digits.length === 10)   return '91' + digits;           // bare 10-digit Indian number
+  return digits;                                               // already has country code
+}
+
 function esc(s: unknown): string {
   return String(s ?? '').replace(/[&<>"']/g, (c) =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] ?? c)
@@ -194,13 +207,13 @@ export async function shareReceiptViaWhatsApp(
   } catch (err) {
     console.error('[PDF] generation failed:', err);
     // Fall back to text-only WhatsApp
-    const mobile = customerMobile.replace(/\D/g, '').replace(/^0/, '91');
+    const mobile = normalizeWhatsAppNumber(customerMobile);
     window.open(`https://wa.me/${mobile}?text=${encodeURIComponent(whatsAppText)}`, '_blank', 'noopener');
     return;
   }
 
   const fileName = `Bill-${bill.invoiceNumber}.pdf`;
-  const mobile   = customerMobile.replace(/\D/g, '').replace(/^0/, '91');
+  const mobile   = normalizeWhatsAppNumber(customerMobile);
   const waUrl    = `https://wa.me/${mobile}?text=${encodeURIComponent(whatsAppText)}`;
 
   // Check if Web Share API supports files (true on Android/iOS mobile)
