@@ -126,14 +126,18 @@ export function SupportPage() {
     try {
       if (!idempotencyKeyRef.current) idempotencyKeyRef.current = newIdempotencyKey();
       // Sender identity is derived by the server from the logged-in account.
-      await API.post('/support/queries', {
+      const res = await API.post('/support/queries', {
         idempotencyKey: idempotencyKeyRef.current,
         subject:        subject.trim(),
         category,
         message:        message.trim(),
       });
       idempotencyKeyRef.current = null; // success: next submission is a new query
-      toast.success('Query submitted! Our team will respond shortly.');
+      toast.success(
+        res?.data?.duplicate
+          ? 'This query was already submitted.'
+          : 'Query submitted! Our team will respond shortly.'
+      );
       setSubject('');
       setCategory('GENERAL');
       setMessage('');
@@ -141,6 +145,8 @@ export function SupportPage() {
       setQueryPage(1);
       fetchMyQueries(1);
     } catch (err: any) {
+      // 409: key was used with different content; start a fresh submission.
+      if (err?.response?.status === 409) idempotencyKeyRef.current = null;
       const msg = err?.response?.data?.message || 'Failed to submit query. Please try again.';
       toast.error(msg);
     } finally {
