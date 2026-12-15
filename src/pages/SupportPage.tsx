@@ -79,6 +79,7 @@ export function SupportPage() {
   const [pagination,       setPagination]       = useState<QueryPagination>({ page: 1, limit: 10, total: 0, totalPages: 0 });
   const [queryPage,        setQueryPage]        = useState(1);
   const [expandedQueryId,  setExpandedQueryId]  = useState<string | null>(null);
+  const [historyError,     setHistoryError]     = useState(false);
 
   // ── Fetch public info ─────────────────────────────────────────
   useEffect(() => {
@@ -97,18 +98,29 @@ export function SupportPage() {
   }, [user]);
 
   // ── Fetch my queries ──────────────────────────────────────────
+  // Only the newest history request may update state (rapid paging/refresh).
+  const historySeq = useRef(0);
   const fetchMyQueries = useCallback(async (page = 1) => {
+    const seq = ++historySeq.current;
     setQueriesLoading(true);
     try {
       const res = await API.get(`/support/queries/mine?page=${page}&limit=10`);
+      if (seq !== historySeq.current) return;
       setQueries(res.data.data || []);
       setPagination(res.data.pagination || { page: 1, limit: 10, total: 0, totalPages: 0 });
+      setHistoryError(false);
     } catch {
-      /* silent */
+      if (seq === historySeq.current) setHistoryError(true);
     } finally {
-      setQueriesLoading(false);
+      if (seq === historySeq.current) setQueriesLoading(false);
     }
   }, []);
+
+  // Reload page 1 of the history; avoids a second fetch when the page changes.
+  const reloadHistoryFromStart = () => {
+    if (queryPage === 1) fetchMyQueries(1);
+    else setQueryPage(1); // the effect below fetches page 1
+  };
 
   useEffect(() => { fetchMyQueries(queryPage); }, [queryPage, fetchMyQueries]);
 
@@ -142,12 +154,12 @@ export function SupportPage() {
       setCategory('GENERAL');
       setMessage('');
       // Refresh history
-      setQueryPage(1);
-      fetchMyQueries(1);
-    } catch (err: any) {
+      reloadHistoryFromStart();
+    } catch (err: unknown) {
+      const e = err as { response?: { status?: number; data?: { message?: string } } };
       // 409: key was used with different content; start a fresh submission.
-      if (err?.response?.status === 409) idempotencyKeyRef.current = null;
-      const msg = err?.response?.data?.message || 'Failed to submit query. Please try again.';
+      if (e.response?.status === 409) idempotencyKeyRef.current = null;
+      const msg = e.response?.data?.message || 'Failed to submit query. Please try again.';
       toast.error(msg);
     } finally {
       setSubmitting(false);
@@ -311,7 +323,7 @@ export function SupportPage() {
             My Queries
           </h2>
           <button
-            onClick={() => { setQueryPage(1); fetchMyQueries(1); }}
+            onClick={reloadHistoryFromStart}
             className="p-1.5 rounded-lg hover:bg-secondary-100 dark:hover:bg-secondary-700 text-secondary-500"
             title="Refresh"
           >
@@ -322,6 +334,16 @@ export function SupportPage() {
         {queriesLoading ? (
           <div className="space-y-3">
             {[1, 2, 3].map(i => <div key={i} className="skeleton h-16 w-full rounded-xl" />)}
+          </div>
+        ) : historyError && queries.length === 0 ? (
+          <div className="text-center py-10">
+            <AlertCircle className="w-10 h-10 mx-auto text-danger-400 mb-2" />
+            <p className="text-secondary-500 dark:text-secondary-400 text-sm">
+              Could not load your queries.
+            </p>
+            <button type="button" onClick={reloadHistoryFromStart} className="btn btn-secondary text-xs py-1 px-3 mt-3">
+              Try again
+            </button>
           </div>
         ) : queries.length === 0 ? (
           <div className="text-center py-10">
