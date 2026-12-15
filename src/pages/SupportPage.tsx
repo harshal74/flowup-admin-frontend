@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   LifeBuoy, Mail, Phone, Send, Loader2, ChevronDown, ChevronUp,
@@ -48,6 +48,15 @@ const STATUS_LABELS: Record<string, string> = {
   NEW: 'New', IN_PROGRESS: 'In Progress', RESOLVED: 'Resolved',
 };
 
+// Idempotency key: one per logical submission. Reused on retry, regenerated
+// after success or when the content changes.
+function newIdempotencyKey(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return 'k' + Date.now().toString(36) + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+}
+
 export function SupportPage() {
   const { user } = useAuth();
 
@@ -62,6 +71,7 @@ export function SupportPage() {
   const [category,    setCategory]    = useState('GENERAL');
   const [message,     setMessage]     = useState('');
   const [submitting,  setSubmitting]  = useState(false);
+  const idempotencyKeyRef = useRef<string | null>(null);
 
   // ── My queries ────────────────────────────────────────────────
   const [queries,          setQueries]          = useState<SupportQuery[]>([]);
@@ -114,13 +124,15 @@ export function SupportPage() {
 
     setSubmitting(true);
     try {
+      if (!idempotencyKeyRef.current) idempotencyKeyRef.current = newIdempotencyKey();
+      // Sender identity is derived by the server from the logged-in account.
       await API.post('/support/queries', {
-        senderName:  senderName.trim(),
-        senderEmail: senderEmail.trim(),
-        subject:     subject.trim(),
+        idempotencyKey: idempotencyKeyRef.current,
+        subject:        subject.trim(),
         category,
-        message:     message.trim(),
+        message:        message.trim(),
       });
+      idempotencyKeyRef.current = null; // success: next submission is a new query
       toast.success('Query submitted! Our team will respond shortly.');
       setSubject('');
       setCategory('GENERAL');
@@ -207,7 +219,7 @@ export function SupportPage() {
               <input
                 type="text"
                 value={senderName}
-                onChange={e => setSenderName(e.target.value)}
+                readOnly
                 className="input"
                 placeholder="Your name"
                 required
@@ -219,7 +231,7 @@ export function SupportPage() {
               <input
                 type="email"
                 value={senderEmail}
-                onChange={e => setSenderEmail(e.target.value)}
+                readOnly
                 className="input"
                 placeholder="your@email.com"
                 required
@@ -234,7 +246,7 @@ export function SupportPage() {
               <input
                 type="text"
                 value={subject}
-                onChange={e => setSubject(e.target.value)}
+                onChange={e => { setSubject(e.target.value); idempotencyKeyRef.current = null; }}
                 className="input"
                 placeholder="Brief description of your issue"
                 maxLength={200}
@@ -246,7 +258,7 @@ export function SupportPage() {
               <label className="label">Category</label>
               <select
                 value={category}
-                onChange={e => setCategory(e.target.value)}
+                onChange={e => { setCategory(e.target.value); idempotencyKeyRef.current = null; }}
                 className="input"
                 disabled={submitting}
               >
@@ -261,7 +273,7 @@ export function SupportPage() {
             <label className="label">Message</label>
             <textarea
               value={message}
-              onChange={e => setMessage(e.target.value)}
+              onChange={e => { setMessage(e.target.value); idempotencyKeyRef.current = null; }}
               className="input min-h-[120px]"
               placeholder="Describe your issue in detail…"
               maxLength={4000}
