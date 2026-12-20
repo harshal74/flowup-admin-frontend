@@ -1,4 +1,3 @@
-import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { ThemeProvider } from './context/ThemeContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
@@ -27,6 +26,13 @@ import { FinancialsPage } from './pages/FinancialsPage';
 import BillHistoryPage from './pages/BillHistoryPage';
 import FeedbackPage from './pages/FeedbackPage';
 import { SupportPage } from './pages/SupportPage';
+import { SuppliersPage } from './pages/SuppliersPage';
+import { PurchasesPage } from './pages/PurchasesPage';
+import { WastagePage } from './pages/WastagePage';
+import { ExpensesPage } from './pages/ExpensesPage';
+import { ReportsPage } from './pages/ReportsPage';
+import { CostReviewPage } from './pages/CostReviewPage';
+import { CancellationsPage } from './pages/CancellationsPage';
 
 function AppRoutes() {
   const { isAuthenticated, isLoading } = useAuth();
@@ -57,6 +63,13 @@ function AppRoutes() {
         <Route path="/menu" element={<MenuPage />} />
         <Route path="/inventory" element={<InventoryPage />} />
         <Route path="/financials" element={<FinancialsPage />} />
+        <Route path="/suppliers" element={<SuppliersPage />} />
+        <Route path="/purchases" element={<PurchasesPage />} />
+        <Route path="/wastage" element={<WastagePage />} />
+        <Route path="/expenses" element={<ExpensesPage />} />
+        <Route path="/reports" element={<ReportsPage />} />
+        <Route path="/cost-review" element={<CostReviewPage />} />
+        <Route path="/cancellations" element={<CancellationsPage />} />
         <Route path="/customers" element={<CustomersPage />} />
         <Route path="/billing"    element={<BillingPage />} />
         <Route path="/bill-history" element={<BillHistoryPage />} />

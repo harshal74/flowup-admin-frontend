@@ -106,11 +106,38 @@ interface StaffOption { _id: string; name: string; role: string; }
 const money = (n: number) =>
   `₹${(Number.isFinite(n) ? n : 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
+// ── Business dates are Asia/Kolkata calendar dates ──────────────
+// toISOString() is UTC and would show the previous day for expenses stored at
+// IST midnight (and default to yesterday between 00:00–05:30 IST).
+const BUSINESS_TZ = 'Asia/Kolkata';
+
+/** IST calendar date of an instant as YYYY-MM-DD (for <input type="date">). */
+function istDateInput(value: string | number | Date): string {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: BUSINESS_TZ, year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(new Date(value));
+  const get = (t: string) => parts.find((p) => p.type === t)?.value || '';
+  return `${get('year')}-${get('month')}-${get('day')}`;
+}
+
+/** Human-readable IST date for tables/dialogs. */
+const formatIstDate = (value: string) =>
+  new Date(value).toLocaleDateString('en-IN', { timeZone: BUSINESS_TZ });
+
+// One key per logical "Add Expense" submission; reused on retry so a
+// double-click or network retry cannot create a duplicate expense.
+function newIdempotencyKey(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return 'k' + Date.now().toString(36) + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+}
+
 const emptyExpenseForm = {
   category: 'OTHER',
   description: '',
   amount: '',
-  expenseDate: new Date().toISOString().slice(0, 10),
+  expenseDate: istDateInput(Date.now()),
   staffId: '',
   notes: '',
 };
@@ -145,6 +172,8 @@ export function FinancialsPage() {
 
   // ── Race-condition fix (Part 2): track the request ID so stale responses are ignored.
   const reqIdRef = useRef<number>(0);
+  // Idempotency key for the in-progress "Add Expense" submission (see newIdempotencyKey).
+  const idempotencyKeyRef = useRef<{ key: string; fingerprint: string } | null>(null);
 
   // ── Chart download refs ───────────────────────────────────────
   const plChartRef    = useRef<HTMLDivElement>(null);
@@ -294,7 +323,8 @@ export function FinancialsPage() {
   // ── Expense CRUD ──────────────────────────────────────────────
   const openAdd = () => {
     setEditing(null);
-    setForm({ ...emptyExpenseForm, expenseDate: new Date().toISOString().slice(0, 10) });
+    idempotencyKeyRef.current = null;
+    setForm({ ...emptyExpenseForm, expenseDate: istDateInput(Date.now()) });
     setShowModal(true);
   };
 
@@ -304,7 +334,7 @@ export function FinancialsPage() {
       category: e.category,
       description: e.description || '',
       amount: String(e.amount ?? ''),
-      expenseDate: e.expenseDate ? new Date(e.expenseDate).toISOString().slice(0, 10) : '',
+      expenseDate: e.expenseDate ? istDateInput(e.expenseDate) : '',
       staffId: e.staffId?._id || '',
       notes: e.notes || '',
     });
@@ -340,8 +370,15 @@ export function FinancialsPage() {
         await API.patch(`/financials/expenses/${editing._id}`, payload);
         toast.success('Expense updated');
       } else {
-        await API.post('/financials/expenses', payload);
-        toast.success('Expense recorded');
+        // Reuse the key only for a retry of the identical payload; any edit to
+        // the form makes it a new logical submission.
+        const fingerprint = JSON.stringify(payload);
+        if (!idempotencyKeyRef.current || idempotencyKeyRef.current.fingerprint !== fingerprint) {
+          idempotencyKeyRef.current = { key: newIdempotencyKey(), fingerprint };
+        }
+        const res = await API.post('/financials/expenses', { ...payload, idempotencyKey: idempotencyKeyRef.current.key });
+        idempotencyKeyRef.current = null; // success: next submission is a new expense
+        toast.success(res?.data?.duplicate ? 'This expense was already recorded' : 'Expense recorded');
       }
       closeModal();
       fetchData(1); // reset to page 1 after create/edit
@@ -741,7 +778,7 @@ export function FinancialsPage() {
                     </tr>
                   ) : expenses.map((e) => (
                     <tr key={e._id} className="hover:bg-secondary-50 dark:hover:bg-secondary-700/40">
-                      <td className="px-4 py-2.5 text-secondary-700 dark:text-secondary-300">{new Date(e.expenseDate).toLocaleDateString('en-IN')}</td>
+                      <td className="px-4 py-2.5 text-secondary-700 dark:text-secondary-300">{formatIstDate(e.expenseDate)}</td>
                       <td className="px-4 py-2.5"><span className="text-xs font-medium px-2 py-0.5 rounded-full bg-secondary-100 dark:bg-secondary-700 text-secondary-600 dark:text-secondary-300">{CATEGORY_LABEL[e.category] || e.category}</span></td>
                       <td className="px-4 py-2.5 text-secondary-700 dark:text-secondary-300 max-w-[220px] truncate">{e.description || '—'}</td>
                       <td className="px-4 py-2.5 text-secondary-500 hidden sm:table-cell">{e.staffId?.name || '—'}</td>
@@ -893,7 +930,7 @@ export function FinancialsPage() {
             >
               <h3 className="text-lg font-bold text-secondary-900 dark:text-white mb-2">Delete expense?</h3>
               <p className="text-sm text-secondary-500 dark:text-secondary-400 mb-4">
-                {CATEGORY_LABEL[deleteTarget.category] || deleteTarget.category} · {money(deleteTarget.amount)} on {new Date(deleteTarget.expenseDate).toLocaleDateString('en-IN')}. This cannot be undone.
+                {CATEGORY_LABEL[deleteTarget.category] || deleteTarget.category} · {money(deleteTarget.amount)} on {formatIstDate(deleteTarget.expenseDate)}. This cannot be undone.
               </p>
               <div className="flex gap-3">
                 <button onClick={() => setDeleteTarget(null)} className="btn btn-secondary flex-1" disabled={isDeleting}>Cancel</button>

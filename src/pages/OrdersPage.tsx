@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import API from '../lib/api';
+import { CancellationDecisionModal } from '../components/common/CancellationDecisionModal';
 import socket from '../lib/socket';
 import type { Order, OrderStatus } from '../types';
 
@@ -159,6 +160,7 @@ export function OrdersPage() {
   const [rejectTargetId, setRejectTargetId] = useState<string | null>(null);
   const [rejectReason, setRejectReason]     = useState('');
   const [statusUpdating, setStatusUpdating] = useState<string | null>(null);
+  const [decisionOrder, setDecisionOrder] = useState<{ id: string; number?: string } | null>(null);
 
   // ── Quick search (order # or mobile) ─────────────────────────
   const [quickSearch,  setQuickSearch]  = useState('');
@@ -252,13 +254,20 @@ export function OrdersPage() {
   const handleStatusUpdate = async (orderId: string, newStatus: OrderStatus) => {
     try {
       setStatusUpdating(orderId);
-      await API.patch(`/orders/${orderId}/status`, { status: newStatus });
+      const res = await API.patch(`/orders/${orderId}/status`, { status: newStatus });
       toast.success(`Order moved to ${statusConfig[newStatus].label}`);
+      // Cancelled after preparation: ask the owner what to restore (can be deferred).
+      if (res?.data?.restorationDecisionPending) {
+        setDecisionOrder({ id: orderId, number: res.data?.data?.orderNumber });
+      }
       // Socket event "order_status_updated" will update the list automatically.
       // Update drawer immediately so UX feels instant.
       if (selectedOrder?._id === orderId) setSelectedOrder({ ...selectedOrder, status: newStatus });
-    } catch {
-      toast.error('Failed to update status');
+    } catch (err: unknown) {
+      // Show the server's reason (e.g. inventory could not be deducted, or the
+      // order was changed by someone else) instead of a generic message.
+      const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
+      toast.error(message || 'Failed to update status');
     } finally {
       setStatusUpdating(null);
     }
@@ -901,6 +910,17 @@ export function OrdersPage() {
         )}
       </AnimatePresence>
       , document.body)}
+
+      {/* ── P2-6: stock restoration decision for an order cancelled after preparation (can be deferred) ── */}
+      {decisionOrder && createPortal(
+        <CancellationDecisionModal
+          orderId={decisionOrder.id}
+          orderNumber={decisionOrder.number}
+          onDefer={() => setDecisionOrder(null)}
+          onDecided={() => setDecisionOrder(null)}
+        />,
+        document.body
+      )}
 
       {/* ── BUG V FIX: Reject Order Modal (replaces prompt()) ──── */}
       {createPortal(

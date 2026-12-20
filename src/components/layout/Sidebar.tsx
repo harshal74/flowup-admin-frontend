@@ -22,6 +22,13 @@ import {
   History,
   Star,
   Gift,
+  Store,
+  ShoppingCart,
+  Trash2,
+  Ban,
+  ClipboardCheck,
+  CreditCard,
+  BarChart3,
 } from 'lucide-react';
 
 import { useAuth } from '../../context/AuthContext';
@@ -58,7 +65,14 @@ const menuItems = [
   { path: '/categories',label: 'Categories',icon: FolderTree     },
   { path: '/menu',      label: 'Menu',      icon: UtensilsCrossed},
   { path: '/inventory', label: 'Inventory', icon: Package        },
+  { path: '/suppliers', label: 'Suppliers', icon: Store         },
+  { path: '/purchases', label: 'Purchases', icon: ShoppingCart  },
+  { path: '/wastage',   label: 'Wastage',   icon: Trash2        },
+  { path: '/cancellations', label: 'Cancellations', icon: Ban   },
+  { path: '/cost-review', label: 'Cost review', icon: ClipboardCheck },
   { path: '/financials',label: 'Financials',icon: Wallet         },
+  { path: '/expenses',  label: 'Expenses',  icon: CreditCard     },
+  { path: '/reports',   label: 'Reports',   icon: BarChart3      },
   { path: '/customers', label: 'Customers', icon: Users          },
   { path: '/billing',   label: 'Billing',   icon: Receipt        },
   { path: '/bill-history', label: 'Bill History', icon: History },

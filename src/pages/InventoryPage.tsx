@@ -21,6 +21,15 @@ interface RawMaterial {
   createdAt?: string;
 }
 
+interface FailedDeduction {
+  _id: string;
+  orderNumber: string;
+  status: string;
+  inventoryDeductionError: string | null;
+  inventoryDeductionAttempts: number;
+  inventoryDeductionAttemptedAt: string | null;
+}
+
 const emptyForm = {
   name: '', unit: 'kg', baseUnit: 'g',
   currentQuantity: '', minimumQuantity: '', purchasePrice: '', supplier: '',
@@ -137,6 +146,35 @@ export function InventoryPage() {
     }
   }, []);
 
+  // Orders whose inventory deduction failed (panel hidden when empty).
+  const [failedDeductions, setFailedDeductions] = useState<FailedDeduction[]>([]);
+  const [retryingOrderId, setRetryingOrderId] = useState<string | null>(null);
+
+  const fetchFailedDeductions = useCallback(async () => {
+    try {
+      const res = await API.get('/inventory/deductions/failed');
+      setFailedDeductions(res.data?.data || []);
+    } catch {
+      setFailedDeductions([]); // non-fatal: panel simply hides
+    }
+  }, []);
+
+  const retryDeduction = async (orderId: string) => {
+    if (retryingOrderId) return;
+    setRetryingOrderId(orderId);
+    try {
+      await API.post(`/inventory/deductions/${orderId}/retry`);
+      toast.success('Inventory deducted for the order');
+    } catch (err: unknown) {
+      const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
+      toast.error(message || 'Retry failed');
+    } finally {
+      setRetryingOrderId(null);
+      fetchFailedDeductions();
+      fetchMaterials();
+    }
+  };
+
   const fetchMaterials = useCallback(async () => {
     try {
       setIsLoading(true);
@@ -149,13 +187,14 @@ export function InventoryPage() {
       const res = await API.get(`/inventory${qs}`);
       setMaterials(res.data.data || []);
       fetchSummary();
+      fetchFailedDeductions();
     } catch (e: any) {
       console.error(e);
       setError(e?.response?.data?.message || 'Failed to load inventory');
     } finally {
       setIsLoading(false);
     }
-  }, [activeFilter, searchQuery, fetchSummary]);
+  }, [activeFilter, searchQuery, fetchSummary, fetchFailedDeductions]);
 
   useEffect(() => {
     const t = setTimeout(fetchMaterials, searchQuery ? 300 : 0);
@@ -319,6 +358,41 @@ export function InventoryPage() {
           <div className="card p-4"><div className="text-xs text-secondary-400">Active</div><div className="text-xl font-bold text-secondary-900 dark:text-white">{summary.activeMaterials}</div></div>
           <div className="card p-4"><div className="text-xs text-secondary-400">Low Stock</div><div className={`text-xl font-bold ${summary.lowStockCount > 0 ? 'text-warning-600' : 'text-secondary-900 dark:text-white'}`}>{summary.lowStockCount}</div></div>
           <div className="card p-4"><div className="text-xs text-secondary-400">Inventory Value</div><div className="text-xl font-bold text-secondary-900 dark:text-white">₹{Number(summary.inventoryValue).toFixed(2)}</div></div>
+        </div>
+      )}
+
+      {/* Failed order deductions — stock was NOT reduced for these orders yet */}
+      {failedDeductions.length > 0 && (
+        <div className="card p-4 border border-danger-200 dark:border-danger-800 bg-danger-50 dark:bg-danger-900/20">
+          <div className="flex items-center gap-2 mb-2">
+            <AlertTriangle className="w-5 h-5 text-danger-600 shrink-0" />
+            <h2 className="text-sm font-semibold text-danger-700 dark:text-danger-400">
+              Stock not deducted for {failedDeductions.length} order{failedDeductions.length > 1 ? 's' : ''}
+            </h2>
+          </div>
+          <p className="text-xs text-secondary-500 dark:text-secondary-400 mb-3">
+            The system retries automatically. These orders cannot move to preparation until stock is deducted. You can retry now.
+          </p>
+          <div className="space-y-2">
+            {failedDeductions.map((o) => (
+              <div key={o._id} className="flex items-center justify-between gap-3 text-sm">
+                <div className="min-w-0">
+                  <span className="font-semibold text-secondary-900 dark:text-white">#{o.orderNumber}</span>
+                  <span className="ml-2 text-xs text-secondary-500">{o.status}</span>
+                  <span className="ml-2 text-xs text-secondary-400">
+                    {o.inventoryDeductionAttempts} failed attempt{o.inventoryDeductionAttempts === 1 ? '' : 's'}
+                  </span>
+                </div>
+                <button
+                  onClick={() => retryDeduction(o._id)}
+                  disabled={retryingOrderId !== null}
+                  className="btn btn-secondary text-xs py-1 px-3 shrink-0 disabled:opacity-50"
+                >
+                  {retryingOrderId === o._id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Retry'}
+                </button>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 
