@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { BellRing } from 'lucide-react';
 import { useNotification, type WaiterRequest } from '../../context/NotificationContext';

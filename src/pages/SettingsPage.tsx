@@ -1,10 +1,10 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { motion } from 'framer-motion';
 import {
   Save, Store, Phone, Mail, MapPin, MessageCircle, Star,
   ToggleLeft, ToggleRight, Loader2, Clock,
   IndianRupee, Timer, ShoppingCart, Table2, AlertTriangle, Truck,
-  CheckCircle2, AlertCircle, RefreshCw,
+  CheckCircle2, AlertCircle,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useRestaurant } from '../context/RestaurantContext';
@@ -26,7 +26,6 @@ const AUTOSAVE_FIELDS = [
   'gstEnabled','sgstRate','cgstRate',
 ] as const;
 
-type AutosaveField = typeof AUTOSAVE_FIELDS[number];
 
 // ── Debounce timings by field type ──────────────────────────────
 function debounceFor(key: string): number {
@@ -99,6 +98,8 @@ export function SettingsPage() {
 
   // ── Autosave state ───────────────────────────────────────────
   const [autosaveStatus, setAutosaveStatus] = useState<AutosaveStatus>('idle');
+  // Computed outside the JSX branch so TypeScript does not narrow it away.
+  const isSaving = autosaveStatus === 'saving';
   // Last successfully persisted snapshot of Group A fields
   const savedDataRef   = useRef<Record<string, unknown>>({});
   // Whether the initial snapshot has been established (prevents premature saves)
@@ -191,7 +192,7 @@ export function SettingsPage() {
   }, [restaurant]);
 
   const set = (key: string, value: any) =>
-    setFormData((prev) => ({ ...prev, [key]: value }));
+    setFormData((prev: Record<string, unknown>) => ({ ...prev, [key]: value }));
 
   // ── Core save executor (serialized) ─────────────────────────
   // Runs immediately: takes a snapshot, sends it, updates savedDataRef.
@@ -436,7 +437,7 @@ export function SettingsPage() {
           {(isDirty || autosaveStatus === 'error') && autosaveStatus !== 'saving' && (
             <button
               onClick={handleSaveNow}
-              disabled={autosaveStatus === 'saving'}
+              disabled={isSaving}
               className="btn btn-primary text-xs py-1.5 px-3 disabled:opacity-50"
             >
               <Save className="w-3.5 h-3.5" />

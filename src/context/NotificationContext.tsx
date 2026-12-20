@@ -370,7 +370,7 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
     // Fired by the backend when a new staff member submits /signup.
     // restaurantId-scoped by Socket.IO room — Restaurant A admins will
     // never receive Restaurant B events.
-    const onStaffRegistrationRequest = (payload: {
+    const onStaffRegistrationRequest = (_payload: {
       staffId: string;
       name: string;
       email: string;

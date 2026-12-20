@@ -33,8 +33,6 @@ const when = (d: string) =>
     timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric",
     hour: "2-digit", minute: "2-digit",
   });
-const esc = (s: unknown) =>
-  String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c] as string));
 
 function customerOf(b: HistoryBill) {
   const c = b.orderIds?.find((o) => o?.customerId)?.customerId;

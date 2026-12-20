@@ -13,8 +13,8 @@ import type { Order } from '../types';
 /** Isolated staff avatar image — falls back to initial-letter on any load failure.
  *  Error state is scoped per instance so one broken photo never hides others. */
 function StaffAvatar({
-  profileImage, name, className,
-}: { profileImage?: string; name: string; className: string }) {
+  profileImage, name,
+}: { profileImage?: string; name: string; className?: string }) {
   const [failed, setFailed] = React.useState(false);
   React.useEffect(() => { setFailed(false); }, [profileImage]);
   if (!profileImage || failed) return <>{name.charAt(0).toUpperCase()}</>;

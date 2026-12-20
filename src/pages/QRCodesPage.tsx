@@ -75,7 +75,6 @@ async function generateCardImage(
   const qrY = 150;
 
   // Create a temporary QR SVG string
-  const svgNS = 'http://www.w3.org/2000/svg';
   const tempDiv = document.createElement('div');
   tempDiv.style.position = 'absolute';
   tempDiv.style.left = '-9999px';

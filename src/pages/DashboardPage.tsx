@@ -109,7 +109,7 @@ function filterByRange(orders: Order[], range: { start: Date; end: Date } | null
 // Revenue chart builders
 // ─────────────────────────────────────────────────────────────────
 
-function buildDailyChart(orders: Order[], range: { start: Date; end: Date }) {
+function buildDailyChart(orders: Order[], _range: { start: Date; end: Date }) {
   // orders is already filtered to the range — bucket by hour
   const map: Record<number, number> = {};
   orders.forEach((o) => {
