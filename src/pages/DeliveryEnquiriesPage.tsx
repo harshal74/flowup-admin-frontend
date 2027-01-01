@@ -8,7 +8,7 @@ import {
 import toast from 'react-hot-toast';
 import API from '../lib/api';
 import { useNotification } from '../context/NotificationContext';
-import { buildDirectionsUrl } from '../lib/maps';
+import { buildDirectionsLink } from '../lib/maps';
 
 // ── Types ─────────────────────────────────────────────────────────
 interface DeliveryEnquiry {
@@ -75,8 +75,8 @@ export default function DeliveryEnquiriesPage() {
   const [summary,      setSummary]      = useState<Summary>({ total: 0, new: 0, contacted: 0, resolved: 0, closed: 0 });
   const [loading,      setLoading]      = useState(true);
   const [selected,     setSelected]     = useState<DeliveryEnquiry | null>(null);
-  const mapsHref = selected
-    ? buildDirectionsUrl({
+  const mapsLink = selected
+    ? buildDirectionsLink({
         latitude: selected.deliveryLocation?.latitude,
         longitude: selected.deliveryLocation?.longitude,
         address: selected.address,
@@ -442,13 +442,12 @@ export default function DeliveryEnquiriesPage() {
                         </span>
                       </div>
                     )}
-                    {mapsHref && (
+                    {mapsLink && (
                       <div className="flex items-center gap-3">
                         <ExternalLink className="w-4 h-4 text-secondary-400 shrink-0" />
                         <a
-                          href={mapsHref}
-                          target="_blank"
-                          rel="noopener noreferrer"
+                          href={mapsLink.href}
+                          {...(mapsLink.newTab ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
                           className="text-sm text-primary-600 dark:text-primary-400 hover:underline"
                         >
                           View on Map
