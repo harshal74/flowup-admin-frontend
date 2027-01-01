@@ -8,7 +8,9 @@ import {
 import toast from 'react-hot-toast';
 import API from '../lib/api';
 import { useNotification } from '../context/NotificationContext';
-import { buildDirectionsLink } from '../lib/maps';
+import { buildDirectionsLink, buildIosOptions, detectPlatform } from '../lib/maps';
+import type { IosDirectionsOptions } from '../lib/maps';
+import IosMapsModal from '../components/IosMapsModal';
 
 // ── Types ─────────────────────────────────────────────────────────
 interface DeliveryEnquiry {
@@ -75,13 +77,28 @@ export default function DeliveryEnquiriesPage() {
   const [summary,      setSummary]      = useState<Summary>({ total: 0, new: 0, contacted: 0, resolved: 0, closed: 0 });
   const [loading,      setLoading]      = useState(true);
   const [selected,     setSelected]     = useState<DeliveryEnquiry | null>(null);
-  const mapsLink = selected
-    ? buildDirectionsLink({
-        latitude: selected.deliveryLocation?.latitude,
-        longitude: selected.deliveryLocation?.longitude,
-        address: selected.address,
-      })
-    : null;
+  const [iosModal,     setIosModal]     = useState<IosDirectionsOptions | null>(null);
+
+  const handleViewOnMap = (enquiry: DeliveryEnquiry) => {
+    const target = {
+      latitude: enquiry.deliveryLocation?.latitude,
+      longitude: enquiry.deliveryLocation?.longitude,
+      address: enquiry.address,
+    };
+    if (detectPlatform() === 'ios') {
+      const opts = buildIosOptions(target);
+      if (opts) { setIosModal(opts); return; }
+    }
+    const link = buildDirectionsLink(target);
+    if (link) {
+      if (link.newTab) window.open(link.href, '_blank', 'noopener,noreferrer');
+      else window.location.href = link.href;
+    }
+  };
+
+  const hasMapTarget = (e: DeliveryEnquiry) =>
+    (e.deliveryLocation?.latitude != null && e.deliveryLocation?.longitude != null) ||
+    !!e.address;
   const [search,       setSearch]       = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [noteInput,    setNoteInput]    = useState('');
@@ -215,6 +232,8 @@ export default function DeliveryEnquiriesPage() {
 
   // ── Render ────────────────────────────────────────────────────
   return (
+    <>
+    {iosModal && <IosMapsModal options={iosModal} onClose={() => setIosModal(null)} />}
     <div className="space-y-6 max-w-7xl">
 
       {/* Header */}
@@ -442,16 +461,16 @@ export default function DeliveryEnquiriesPage() {
                         </span>
                       </div>
                     )}
-                    {mapsLink && (
+                    {selected && hasMapTarget(selected) && (
                       <div className="flex items-center gap-3">
                         <ExternalLink className="w-4 h-4 text-secondary-400 shrink-0" />
-                        <a
-                          href={mapsLink.href}
-                          {...(mapsLink.newTab ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+                        <button
+                          type="button"
+                          onClick={() => handleViewOnMap(selected)}
                           className="text-sm text-primary-600 dark:text-primary-400 hover:underline"
                         >
                           View on Map
-                        </a>
+                        </button>
                       </div>
                     )}
                     <div className="flex items-center gap-3">
@@ -591,5 +610,6 @@ export default function DeliveryEnquiriesPage() {
         )}
       </AnimatePresence>
     </div>
+    </>
   );
 }
